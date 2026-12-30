@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
+import { editStillCurrent, profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
 import { blankDraft, draftKey, addOrEdit, maskCurrency, orderConditions, parseDraft } from "../src/poster.ts";
 import { parseMenuPdfLayouts, buildPdfTextLayouts } from "../src/menuPdf.ts";
 
@@ -130,4 +130,13 @@ test("edição de rascunho não duplica itens e continua após recarregar", () =
   assert.notEqual(draftKey("a"), draftKey("b"));
   assert.throws(() => parseDraft("{}"));
   assert.throws(() => parseDraft(JSON.stringify({ ...editing, editing: "b" })));
+});
+
+test("o formulário detecta se outra pessoa alterou ou removeu o registro aberto", () => {
+  const original = day(10, "manual", "Arroz");
+  const other = day(11, "pdf", "Feijão");
+  assert.equal(editStillCurrent(null, []), true);
+  assert.equal(editStillCurrent(original, [other, structuredClone(original)]), true);
+  assert.equal(editStillCurrent(original, [other]), false);
+  assert.equal(editStillCurrent(original, [{ ...original, items: ["Salada"] }]), false);
 });

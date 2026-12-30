@@ -252,3 +252,10 @@ export function nextVersion(expected: Version, remote: Version, content: string)
   }
   return { content, revision: remote.revision + 1 };
 }
+
+// Compara o registro que abriu o formulário com o retrato mais recente da seção.
+export function editStillCurrent<T extends { id: string }>(original: T | null, records: T[]) {
+  if (!original) return true;
+  const current = records.find(record => record.id === original.id);
+  return !!current && JSON.stringify(current) === JSON.stringify(original);
+}

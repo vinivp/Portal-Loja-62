@@ -33,7 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { isFirebaseAuthEnabled, signInFirebaseUser, signOutFirebaseUser, subscribeFirebaseAuth } from "./firebase";
-import { mergeDays, profileFor, profiles } from "./portal";
+import { editStillCurrent, mergeDays, profileFor, profiles } from "./portal";
 import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
@@ -706,6 +706,12 @@ function BoardFilters({
   );
 }
 
+function checkEdit<T extends { id: string }>(original: T | null, records: T[]) {
+  if (editStillCurrent(original, records)) return true;
+  window.alert("Este registro foi alterado ou removido. Copie o que deseja manter, cancele a edição e confira a versão atual antes de salvar.");
+  return false;
+}
+
 function VacationPage({
   boards,
   setBoards,
@@ -720,8 +726,10 @@ function VacationPage({
   const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   const [selectedBoardId, setSelectedBoardId] = useState(boards[0]?.id ?? "");
   const [vacationForm, setVacationForm] = useState<VacationForm>(emptyVacationForm);
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
-  const [editingBoardId, setEditingBoardId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<VacationEntry | null>(null);
+  const [editingBoard, setEditingBoard] = useState<MonthlyBoard<VacationEntry> | null>(null);
+  const editingEntryId = editingEntry?.id;
+  const editingBoardId = editingBoard?.id;
 
   const filteredBoards = sortBoards(boards).filter((board) => board.year === year && (month === "all" || board.month === month));
   const selectedBoard = boards.find((board) => board.id === selectedBoardId) ?? boards[0];
@@ -729,6 +737,11 @@ function VacationPage({
   async function saveBoard(event: FormEvent) {
     event.preventDefault();
     const title = boardForm.title.trim() || `${months[boardForm.month]} ${boardForm.year}`;
+    if (!checkEdit(editingBoard, boards)) return;
+    if (boards.some(board => board.id !== editingBoardId && board.month === boardForm.month && board.year === boardForm.year)) {
+      window.alert("Já existe um quadro para este mês e ano.");
+      return;
+    }
     if (editingBoardId) {
       if (!await setBoards((current) =>
         current.map((board) =>
@@ -737,12 +750,14 @@ function VacationPage({
             : board,
         ),
       )) return;
-      setEditingBoardId(null);
+      setEditingBoard(null);
     } else {
       const id = makeId("vac-board");
       if (!await setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }])) return;
-      setSelectedBoardId(id);
+      if (!editingEntry) setSelectedBoardId(id);
     }
+    setYear(boardForm.year);
+    setMonth(boardForm.month);
     setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
@@ -754,7 +769,11 @@ function VacationPage({
 
   async function saveVacationEntry(event: FormEvent) {
     event.preventDefault();
-    if (!selectedBoard) return;
+    if (!selectedBoard) {
+      window.alert("Crie ou selecione um mês antes de salvar.");
+      return;
+    }
+    if (!checkEdit(editingEntry, selectedBoard.entries)) return;
     const payload: VacationEntry = {
       id: editingEntryId ?? makeId("vac-entry"),
       ...vacationForm,
@@ -763,6 +782,10 @@ function VacationPage({
       notes: vacationForm.notes.trim(),
     };
     if (!payload.person || !payload.startDate || !payload.endDate || !payload.returnDate) return;
+    if (payload.endDate < payload.startDate || payload.returnDate <= payload.endDate) {
+      window.alert("Confira as datas. O fim das férias deve ser igual ou posterior ao início, e o retorno deve ser depois do último dia de férias.");
+      return;
+    }
     if (!await setBoards((current) =>
       current.map((board) => {
         if (board.id !== selectedBoard.id) return board;
@@ -773,7 +796,7 @@ function VacationPage({
       }),
     )) return;
     setVacationForm(emptyVacationForm);
-    setEditingEntryId(null);
+    setEditingEntry(null);
   }
 
   function editEntry(boardId: string, entry: VacationEntry) {
@@ -787,7 +810,7 @@ function VacationPage({
       status: entry.status,
       notes: entry.notes,
     });
-    setEditingEntryId(entry.id);
+    setEditingEntry(entry);
   }
 
   function removeEntry(boardId: string, entryId: string) {
@@ -839,7 +862,10 @@ function VacationPage({
                 <Save size={17} /> Salvar box
               </button>
               {editingBoardId && (
-                <button className="ghost-button" type="button" onClick={() => setEditingBoardId(null)}>
+                <button className="ghost-button" type="button" onClick={() => {
+                  setEditingBoard(null);
+                  setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+                }}>
                   <X size={17} /> Cancelar
                 </button>
               )}
@@ -850,7 +876,7 @@ function VacationPage({
             <h2>{editingEntryId ? "Editar linha" : "Adicionar pessoa"}</h2>
             <label>
               Box do mês
-              <select value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
+              <select disabled={!!editingEntry} value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
                 {sortBoards(boards).map((board) => (
                   <option key={board.id} value={board.id}>
                     {board.title} · {months[board.month]}/{board.year}
@@ -903,7 +929,7 @@ function VacationPage({
                   className="ghost-button"
                   type="button"
                   onClick={() => {
-                    setEditingEntryId(null);
+                    setEditingEntry(null);
                     setVacationForm(emptyVacationForm);
                   }}
                 >
@@ -931,7 +957,7 @@ function VacationPage({
                     type="button"
                     title="Editar box"
                     onClick={() => {
-                      setEditingBoardId(board.id);
+                      setEditingBoard(board);
                       setBoardForm({ year: board.year, month: board.month, title: board.title, notes: board.notes });
                     }}
                   >
@@ -1011,8 +1037,10 @@ function BirthdayPage({
   const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   const [selectedBoardId, setSelectedBoardId] = useState(boards[0]?.id ?? "");
   const [birthdayForm, setBirthdayForm] = useState<BirthdayForm>(emptyBirthdayForm);
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
-  const [editingBoardId, setEditingBoardId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<BirthdayEntry | null>(null);
+  const [editingBoard, setEditingBoard] = useState<MonthlyBoard<BirthdayEntry> | null>(null);
+  const editingEntryId = editingEntry?.id;
+  const editingBoardId = editingBoard?.id;
 
   const filteredBoards = sortBoards(boards).filter((board) => board.year === year && (month === "all" || board.month === month));
   const selectedBoard = boards.find((board) => board.id === selectedBoardId) ?? boards[0];
@@ -1020,24 +1048,35 @@ function BirthdayPage({
   async function saveBoard(event: FormEvent) {
     event.preventDefault();
     const title = boardForm.title.trim() || `Aniversariantes de ${months[boardForm.month]}`;
+    if (!checkEdit(editingBoard, boards)) return;
+    if (boards.some(board => board.id !== editingBoardId && board.month === boardForm.month && board.year === boardForm.year)) {
+      window.alert("Já existe um quadro para este mês e ano.");
+      return;
+    }
     if (editingBoardId) {
       if (!await setBoards((current) =>
         current.map((board) =>
           board.id === editingBoardId ? { ...board, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes } : board,
         ),
       )) return;
-      setEditingBoardId(null);
+      setEditingBoard(null);
     } else {
       const id = makeId("birth-board");
       if (!await setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }])) return;
-      setSelectedBoardId(id);
+      if (!editingEntry) setSelectedBoardId(id);
     }
+    setYear(boardForm.year);
+    setMonth(boardForm.month);
     setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
   async function saveBirthdayEntry(event: FormEvent) {
     event.preventDefault();
-    if (!selectedBoard) return;
+    if (!selectedBoard) {
+      window.alert("Crie ou selecione um mês antes de salvar.");
+      return;
+    }
+    if (!checkEdit(editingEntry, selectedBoard.entries)) return;
     const payload: BirthdayEntry = {
       id: editingEntryId ?? makeId("birth-entry"),
       ...birthdayForm,
@@ -1056,13 +1095,13 @@ function BirthdayPage({
       }),
     )) return;
     setBirthdayForm(emptyBirthdayForm);
-    setEditingEntryId(null);
+    setEditingEntry(null);
   }
 
   function editEntry(boardId: string, entry: BirthdayEntry) {
     setSelectedBoardId(boardId);
     setBirthdayForm({ person: entry.person, sector: entry.sector, birthday: entry.birthday, message: entry.message });
-    setEditingEntryId(entry.id);
+    setEditingEntry(entry);
   }
 
   return (
@@ -1105,7 +1144,10 @@ function BirthdayPage({
                 <Save size={17} /> Salvar box
               </button>
               {editingBoardId && (
-                <button className="ghost-button" type="button" onClick={() => setEditingBoardId(null)}>
+                <button className="ghost-button" type="button" onClick={() => {
+                  setEditingBoard(null);
+                  setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+                }}>
                   <X size={17} /> Cancelar
                 </button>
               )}
@@ -1116,7 +1158,7 @@ function BirthdayPage({
             <h2>{editingEntryId ? "Editar aniversariante" : "Adicionar aniversariante"}</h2>
             <label>
               Box do mês
-              <select value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
+              <select disabled={!!editingEntry} value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
                 {sortBoards(boards).map((board) => (
                   <option key={board.id} value={board.id}>{board.title} · {months[board.month]}/{board.year}</option>
                 ))}
@@ -1149,7 +1191,7 @@ function BirthdayPage({
                   className="ghost-button"
                   type="button"
                   onClick={() => {
-                    setEditingEntryId(null);
+                    setEditingEntry(null);
                     setBirthdayForm(emptyBirthdayForm);
                   }}
                 >
@@ -1176,7 +1218,7 @@ function BirthdayPage({
                   <button
                     type="button"
                     onClick={() => {
-                      setEditingBoardId(board.id);
+                      setEditingBoard(board);
                       setBoardForm({ year: board.year, month: board.month, title: board.title, notes: board.notes });
                     }}
                     title="Editar box"
@@ -1247,7 +1289,8 @@ function MenuPage({
   const [monthForm, setMonthForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   const [selectedMonthId, setSelectedMonthId] = useState(menus[0]?.id ?? "");
   const [dayForm, setDayForm] = useState<MenuDayForm>(emptyMenuDayForm);
-  const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  const [editingDay, setEditingDay] = useState<MenuDay | null>(null);
+  const editingDayId = editingDay?.id;
   const [pending, setPending] = useState<ParsedPdfMenu | null>(null);
   const [reading, setReading] = useState(false);
   const [pdfStatus, setPdfStatus] = useState("");
@@ -1258,6 +1301,10 @@ function MenuPage({
 
   async function saveMonth(event: FormEvent) {
     event.preventDefault();
+    if (editingDay) {
+      window.alert("Salve ou cancele a edição do dia antes de trocar o mês.");
+      return;
+    }
     const actual = menus.find(m => m.year === monthForm.year && m.month === monthForm.month);
     if (actual) {
       setSelectedMonthId(actual.id);
@@ -1279,12 +1326,18 @@ function MenuPage({
       },
     ])) return;
     setSelectedMonthId(id);
+    setYear(monthForm.year);
+    setMonth(monthForm.month);
     setMonthForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
   async function saveDay(event: FormEvent) {
     event.preventDefault();
-    if (!selectedMenu || !dayForm.date) return;
+    if (!selectedMenu || !dayForm.date) {
+      window.alert("Selecione o mês do cardápio e informe a data.");
+      return;
+    }
+    if (!checkEdit(editingDay, selectedMenu.days)) return;
     if (!dayForm.date.startsWith(`${selectedMenu.year}-${String(selectedMenu.month + 1).padStart(2, "0")}-`)) {
       window.alert("A data deve pertencer ao mês selecionado.");
       return;
@@ -1312,7 +1365,7 @@ function MenuPage({
       }),
     )) return;
     setDayForm(emptyMenuDayForm);
-    setEditingDayId(null);
+    setEditingDay(null);
   }
 
   async function importPdf(file: File | undefined) {
@@ -1342,6 +1395,9 @@ function MenuPage({
 
   async function confirmImport() {
     if (!pending || !plan.imported) return;
+    if (editingDay || dayForm.date || dayForm.title || dayForm.itemsText || dayForm.notes) {
+      if (!window.confirm("A importação vai limpar o formulário de edição do dia. Continuar?")) return;
+    }
     const { year, month } = pending;
     const id = target?.id ?? makeId("menu-month");
     const updated = target
@@ -1351,7 +1407,7 @@ function MenuPage({
     setSelectedMonthId(id);
     setYear(year);
     setMonth(month);
-    setEditingDayId(null);
+    setEditingDay(null);
     setDayForm(emptyMenuDayForm);
     setPdfStatus(`${plan.imported} dia(s) salvo(s) em ${months[month]}/${year}. ${plan.skipped} dia(s) preservado(s) por edição manual ou dados mais completos.`);
     setPending(null);
@@ -1405,7 +1461,7 @@ function MenuPage({
             <h2>{editingDayId ? "Editar dia" : "Adicionar dia"}</h2>
             <label>
               Mês
-              <select value={selectedMenu?.id ?? ""} onChange={(event) => setSelectedMonthId(event.target.value)}>
+              <select disabled={!!editingDay} value={selectedMenu?.id ?? ""} onChange={(event) => setSelectedMonthId(event.target.value)}>
                 {[...menus].sort((a, b) => b.year - a.year || b.month - a.month).map((board) => (
                   <option key={board.id} value={board.id}>{board.title} · {months[board.month]}/{board.year}</option>
                 ))}
@@ -1438,7 +1494,7 @@ function MenuPage({
                   className="ghost-button"
                   type="button"
                   onClick={() => {
-                    setEditingDayId(null);
+                    setEditingDay(null);
                     setDayForm(emptyMenuDayForm);
                   }}
                 >
@@ -1535,7 +1591,7 @@ function MenuPage({
                           type="button"
                           onClick={() => {
                             setSelectedMonthId(board.id);
-                            setEditingDayId(day.id);
+                            setEditingDay(day);
                             setDayForm({ date: day.date, title: day.title, itemsText: day.items.join("\n"), notes: day.notes });
                           }}
                           title="Editar dia"
@@ -1828,7 +1884,8 @@ function UsersAdminPage({
     shift: "Tarde",
     loginEnabled: false,
   });
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<PortalUser | null>(null);
+  const editingId = editingUser?.id;
   const [query, setQuery] = useState("");
 
   const filteredUsers = users.filter((user) => `${user.name} ${user.email} ${user.sector}`.toLowerCase().includes(query.toLowerCase()));
@@ -1836,6 +1893,7 @@ function UsersAdminPage({
   async function saveUser(event: FormEvent) {
     event.preventDefault();
     if (!form.name.trim() || !form.email.trim()) return;
+    if (!checkEdit(editingUser, users)) return;
     if (form.loginEnabled || profileFor(form.email) || users.some(u => u.id !== editingId && u.email.toLowerCase() === form.email.trim().toLowerCase())) {
       window.alert("Este e-mail já está cadastrado ou pertence a uma conta geral.");
       return;
@@ -1843,7 +1901,7 @@ function UsersAdminPage({
     const entry = { ...form, name: form.name.trim(), email: form.email.trim().toLowerCase(), loginEnabled: false };
     if (editingId) {
       if (!await setUsers((current) => current.map((user) => (user.id === editingId ? { id: editingId, ...entry } : user)))) return;
-      setEditingId(null);
+      setEditingUser(null);
     } else {
       if (!await setUsers((current) => [...current, { id: makeId("user"), ...entry }])) return;
     }
@@ -1912,7 +1970,7 @@ function UsersAdminPage({
                 className="ghost-button"
                 type="button"
                 onClick={() => {
-                  setEditingId(null);
+                  setEditingUser(null);
                   setForm({ name: "", email: "", roleName: "Colaborador", permission: "Usuário", sector: "", shift: "Tarde", loginEnabled: false });
                 }}
               >
@@ -1964,7 +2022,7 @@ function UsersAdminPage({
                       <button
                         type="button"
                         onClick={() => {
-                          setEditingId(user.id);
+                          setEditingUser(user);
                           setForm({
                             name: user.name,
                             email: user.email,
