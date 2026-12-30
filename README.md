@@ -1,63 +1,51 @@
 # Portal Loja 62
 
-Portal interno para a Loja 62 com páginas gerais, área dos líderes e área administrativa.
+Aplicação interna da Loja 62 em React, TypeScript, Vite e Firebase. Reúne pedidos de cartazes, anotações da conta, cardápios, aniversários, férias, calculadoras de ponto e ferramentas dos líderes.
 
-## Recursos
+## Uso diário
 
-- Login com perfis: Desenvolvedor, Gerente, Lider e Colaborador.
-- Permissões: Admin, Lider e Usuário.
-- Férias mensais com boxes por mês/ano e CRUD para admin.
-- Aniversariantes mensais com boxes por mês/ano e CRUD para admin.
-- Cardápio diário por mês/ano com CRUD e importação de PDF.
-- Calculadoras de ponto 7h20m e 8h48m.
-- Atalho para Apex.
-- Gerador de escala 5x2 por mês, mínimos por período e objeções.
-- Admin de usuários e permissões.
-- Portal do Cartazista integrado com Pedido de Cartaz em PDF, anotações e atalhos oficiais.
-- Página 404 personalizada.
-- Dados sincronizados com Firebase/Firestore quando configurado.
-- Fallback local via localStorage enquanto o Firebase ainda não estiver configurado.
+- Entre com a conta institucional autorizada. Os botões de perfil preenchem apenas o e-mail. Ao terminar em um computador compartilhado, use **Sair**.
+- Em **Pedido de Cartaz**, inclua os códigos redutores e preços, edite a lista e gere o PDF para o CPD. O rascunho fica nesse navegador, separado pelo identificador da conta. Ele permanece depois de sair. Use **Novo pedido** para limpar a lista quando terminar. Evite dados pessoais nesse rascunho.
+- **Anotações** são sincronizadas por conta. Pessoas que usam o mesmo login veem o mesmo texto.
+- Em **Admin Cardápio**, revise o mês e os itens reconhecidos antes de confirmar. A importação preserva datas ausentes, dias editados à mão e registros com mais itens. O limite é de nove itens importados por dia. Um PDF de vários meses usa o mês com mais datas reconhecidas.
+- Ao aparecer **Não salvo**, confira os registros e a conexão antes de tentar novamente.
 
-## Acesso
+## Permissões
 
-As credenciais são gerenciadas no Firebase Authentication. Use apenas contas autorizadas. Nunca publique senhas, tokens ou arquivos de credenciais. Em caso de exposição, troque as senhas no provedor e revise as sessões afetadas.
+| Recurso | Desenvolvedor e gerência | Líder e colaborador |
+| --- | --- | --- |
+| Cardápio, aniversários e férias | Consultar e editar | Consultar |
+| Anotações | Apenas da própria conta | Apenas da própria conta |
+| Cadastro interno | Consultar e editar | Sem acesso |
+| Escala e Apex | Disponíveis | Só para o líder |
 
-## Como rodar
+O cadastro de colaboradores é informativo. Criar ou editar um registro não cria uma conta no Firebase Authentication, nem muda a autorização no banco. Os perfis institucionais estão em `src/portal.ts`. As regras verificam os UIDs autorizados no Firestore. Nunca publique senhas, chaves privadas, tokens ou exportações do banco. Se uma senha for exposta, combine a troca com os responsáveis e revise as sessões ativas.
 
-```bash
-npm install
-npm run dev
-```
+## Desenvolvimento
 
-Abra `http://127.0.0.1:5173/`.
+Use Node.js 24 e um projeto Firebase de desenvolvimento.
 
-## Configurar Firebase
+1. Execute `npm ci` e copie `.env.example` para `.env.local`.
+2. Configure as variáveis públicas `VITE_FIREBASE_*` do aplicativo Web e defina `VITE_FIREBASE_AUTH_ENABLED=true`. Sem autenticação configurada, o login fica indisponível.
+3. Ative o login por e-mail e senha no Firebase Authentication e configure os perfis de teste. Use somente dados fictícios.
+4. Prepare o Firestore conforme a seção abaixo e execute `npm run dev`.
 
-1. Crie um projeto no Firebase.
-2. Adicione um app Web no projeto.
-3. Copie as chaves de configuração do app Web.
-4. Copie `.env.example` para `.env.local`.
-5. Preencha as variáveis `VITE_FIREBASE_*` em `.env.local`.
-6. Ative o Firestore Database no console do Firebase.
-7. Se quiser login real, ative Authentication > Email/Senha e coloque `VITE_FIREBASE_AUTH_ENABLED=true`.
-8. Crie no Firebase Auth os mesmos emails cadastrados no portal.
+## Banco e publicação
 
-O portal usa o documento `portal/loja62` no Firestore para guardar:
+O aplicativo usa o banco padrão do Cloud Firestore. Para um ambiente **novo e vazio**, use um canal administrativo para criar os documentos iniciais. Nunca substitua quadros existentes por listas vazias.
 
-- usuários e permissões;
-- férias;
-- aniversariantes;
-- cardápios.
+| Documento | Conteúdo |
+| --- | --- |
+| `loja62Controle/acessos` | Campos de texto `desenvolvedor`, `gerente`, `lider` e `colaborador`, cada um com o UID da conta correspondente. Sem acesso direto pelo aplicativo. |
+| `loja62Painel/birthdays`, `loja62Painel/vacations`, `loja62Painel/menus` | Campo `content` com a lista do quadro em JSON, como texto. Em ambiente vazio, use `[]`. |
+| `loja62Painel/users` | Lista JSON dos cadastros internos. Opcional até a primeira gravação. |
+| `loja62Notas/{uid}` | Campo `content` com texto simples, opcional até a primeira gravação. |
 
-Regras recomendadas estão em `firestore.rules`.
+O cliente lê documentos individuais. Cada gravação usa uma transação que confere a versão lida e envia `updatedAt` com o horário do servidor. As regras limitam os campos, o tamanho e as operações. A estrutura dentro do JSON é validada no aplicativo. O documento antigo `portal/loja62` fica restrito à administração do projeto. Não conceda acesso a ele pelo aplicativo.
 
-Enquanto `VITE_FIREBASE_AUTH_ENABLED=false`, o portal usa o login local cadastrado na tela de usuários. Para uso real entre várias pessoas, prefira `true`.
+- `npm test` executa os testes com dados fictícios.
+- `npm run lint` executa o ESLint.
+- `npm run build` testa a lógica, verifica os tipos, gera o site e otimiza apenas a cópia da logo em `dist`.
+- A publicação do site na Vercel e a publicação de `firestore.rules` no Firebase são independentes. Confira o projeto, valide as regras no simulador e verifique a prévia antes de atualizar a produção. Para publicar somente regras com a CLI do Firebase, use `firebase deploy --only firestore:rules --project ID_DO_PROJETO`.
 
-## Validação
-
-```bash
-npm run lint
-npm run build
-```
-
-O build pode avisar que o bundle ficou grande porque o leitor de PDF roda no navegador.
+Antes de trocar um UID, planeje o acesso às anotações correspondentes. Reinicializar uma senha no mesmo usuário preserva o UID.

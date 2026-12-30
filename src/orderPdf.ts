@@ -1,8 +1,8 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { orderConditions, type PosterOrder } from "./poster";
+import { orderConditions, type PosterOrder } from "./poster.ts";
 
-export function generateOrdersPdf(orders: PosterOrder[]) {
+export function buildOrderDocument(orders: PosterOrder[]) {
   if (!orders.length) return;
   const doc = new jsPDF();
   doc.setFillColor(9, 33, 61);
@@ -23,6 +23,19 @@ export function generateOrdersPdf(orders: PosterOrder[]) {
     styles: { fontSize: 9, cellPadding: 3 },
     columnStyles: { 3: { cellWidth: 80 } },
   });
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setFontSize(8);
+    doc.setTextColor(73, 93, 112);
+    doc.text(`Loja 62   |   ${orders.length} ${orders.length === 1 ? "item" : "itens"}   |   Página ${i} de ${pages}`, 196, 290, { align: "right" });
+  }
+  return doc;
+}
+
+export function generateOrdersPdf(orders: PosterOrder[]) {
+  const doc = buildOrderDocument(orders);
+  if (!doc) return;
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
   doc.save(`Pedidos_Cartazes_L62_${date}.pdf`);
 }

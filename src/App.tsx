@@ -350,15 +350,15 @@ function LoginScreen() {
         <h2>Entrar</h2>
         <label>
           E-mail
-          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" name="email" autoComplete="username" required />
+          <input disabled={isSubmitting} value={email} onChange={(event) => setEmail(event.target.value)} type="email" name="email" autoComplete="username" required />
         </label>
         <label>
           Senha
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" name="password" autoComplete="current-password" required />
+          <input disabled={isSubmitting} value={password} onChange={(event) => setPassword(event.target.value)} type="password" name="password" autoComplete="current-password" required />
         </label>
         {!isFirebaseAuthEnabled && <div className="form-error" role="alert">Autenticação indisponível neste ambiente.</div>}
         {error && <div role="alert" className="form-error">{error}</div>}
-        <button className="primary-button" type="submit">
+        <button className="primary-button" type="submit" disabled={!isFirebaseAuthEnabled || isSubmitting}>
           <ShieldCheck size={18} /> {isSubmitting ? "Validando..." : "Acessar portal"}
         </button>
         <div className="quick-users">
@@ -456,10 +456,10 @@ function PortalShell({
     { type: "page", key: "admin-users", label: "Usuários", icon: <UserCog size={18} /> },
   ];
 
-  function NavButton({ item }: { item: SidebarItem }) {
+  function renderNavItem(item: SidebarItem) {
     if (item.type === "external") {
       return (
-        <a
+        <a key={item.key}
           className="nav-button"
           href={item.href}
           onClick={() => setMobileMenuOpen(false)}
@@ -473,7 +473,8 @@ function PortalShell({
     }
 
     return (
-      <button
+      <button key={item.key}
+        aria-current={activePage === item.key ? "page" : undefined}
         className={activePage === item.key ? "nav-button active" : "nav-button"}
         onClick={() => {
           setActivePage(item.key);
@@ -524,25 +525,19 @@ function PortalShell({
 
         <nav>
           <span className="nav-title">Geral</span>
-          {generalItems.map((item) => (
-            <NavButton key={item.key} item={item} />
-          ))}
+          {generalItems.map(renderNavItem)}
 
           {hasLeaderAccess(user) && (
             <>
               <span className="nav-title">Líderes</span>
-              {leaderItems.map((item) => (
-                <NavButton key={item.key} item={item} />
-              ))}
+              {leaderItems.map(renderNavItem)}
             </>
           )}
 
           {hasAdminAccess(user) && (
             <>
               <span className="nav-title">Admin</span>
-              {adminItems.map((item) => (
-                <NavButton key={item.key} item={item} />
-              ))}
+              {adminItems.map(renderNavItem)}
               <div className={`sidebar-sync-status ${syncStatus.mode}`} title={syncStatus.detail}>
                 <Database size={17} />
                 <span>
