@@ -41,7 +41,7 @@ O aplicativo usa o banco padrão do Cloud Firestore. Para um ambiente **novo e v
 | `loja62Painel/users` | Lista JSON dos cadastros internos. Opcional até a primeira gravação. |
 | `loja62Notas/{uid}` | Campo `content` com texto simples, opcional até a primeira gravação. |
 
-O cliente lê documentos individuais. Cada gravação usa uma transação que confere a versão lida e envia `updatedAt` com o horário do servidor. As regras limitam os campos, o tamanho e as operações. A estrutura dentro do JSON é validada no aplicativo. O documento antigo `portal/loja62` fica restrito à administração do projeto. Não conceda acesso a ele pelo aplicativo.
+O cliente lê documentos individuais. Cada gravação usa uma transação que confere o conteúdo lido e incrementa `revision` em uma unidade. Documentos iniciais sem esse campo partem da revisão zero. As regras limitam os campos, o tamanho e as operações. A estrutura dentro do JSON é validada no aplicativo. O documento antigo `portal/loja62` fica restrito à administração do projeto. Não conceda acesso a ele pelo aplicativo.
 
 - `npm test` executa os testes com dados fictícios.
 - `npm run lint` executa o ESLint.

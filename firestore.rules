@@ -16,25 +16,36 @@ service cloud.firestore {
     }
     function validContent(limit) {
       let data = request.resource.data;
-      return data.keys().hasAll(['content', 'updatedAt'])
-        && data.keys().hasOnly(['content', 'updatedAt'])
+      return data.keys().hasAll(['content', 'revision'])
+        && data.keys().hasOnly(['content', 'revision'])
         && data.content is string && data.content.size() <= limit
-        && data.updatedAt is timestamp && data.updatedAt == request.time;
+        && data.revision is int && data.revision > 0;
+    }
+    function nextRevision() {
+      return request.resource.data.revision == resource.data.get('revision', 0) + 1;
+    }
+    function firstRevision() {
+      return request.resource.data.revision == 1;
     }
     match /loja62Painel/{section} {
       function shared() {
         return section in ['birthdays', 'vacations', 'menus'];
       }
       allow get: if (shared() && member()) || (section == 'users' && admin());
-      allow create, update: if (shared() || section == 'users') && admin()
-        && validContent(700000) && request.resource.data.content.matches('^\\[.*\\]$');
+      function validPanel() {
+        return (shared() || section == 'users') && admin()
+          && validContent(700000) && request.resource.data.content.matches('^\\[.*\\]$');
+      }
+      allow create: if validPanel() && firstRevision();
+      allow update: if validPanel() && nextRevision();
     }
     match /loja62Notas/{uid} {
       function owner() {
         return member() && request.auth.uid == uid;
       }
       allow get: if owner();
-      allow create, update: if owner() && validContent(30000);
+      allow create: if owner() && validContent(30000) && firstRevision();
+      allow update: if owner() && validContent(30000) && nextRevision();
     }
     // Bloqueia listagens, exclusões e acessos ao legado e ao controle de acesso.
     match /{document=**} {

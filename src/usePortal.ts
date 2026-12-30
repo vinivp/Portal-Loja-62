@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { subscribeSection, saveSection } from "./firebase";
-import { decodeSection, encodeSection, sectionsFor, mayWrite, type PortalUser, type PortalData, type Section } from "./portal";
+import { decodeSection, encodeSection, sectionsFor, mayWrite, type PortalUser, type PortalData, type Section, type Version } from "./portal";
 
 export type SyncStatus = {
   mode: "connecting" | "firebase" | "error";
@@ -23,7 +23,7 @@ function detailOf(error: unknown) {
 
 // O componente que usa este hook é remontado a cada troca de UID.
 export function usePortal(uid: string, profile: PortalUser) {
-  type Snapshot = { data: PortalData; versions: Partial<Record<Section, string | null>> };
+  type Snapshot = { data: PortalData; versions: Partial<Record<Section, Version>> };
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const data = snapshot?.data ?? null;
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(connected);
@@ -48,10 +48,10 @@ export function usePortal(uid: string, profile: PortalUser) {
       }
     };
     const subscriptions: Array<() => void> = [];
-    function receive<K extends Section>(section: K, value: string | null) {
+    function receive<K extends Section>(section: K, value: Version) {
       if (!active) return;
       if (!ready) setSyncError("");
-      state[section] = decodeSection(section, value);
+      state[section] = decodeSection(section, value.content);
       versions[section] = value;
       received.add(section);
       if (received.size === sections.length) {

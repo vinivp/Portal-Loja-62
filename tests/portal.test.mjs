@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, checkVersion, mergeDays } from "../src/portal.ts";
+import { profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
 import { blankDraft, draftKey, addOrEdit, maskCurrency, orderConditions, parseDraft } from "../src/poster.ts";
 import { parseMenuPdfLayouts, buildPdfTextLayouts } from "../src/menuPdf.ts";
 
@@ -69,12 +69,24 @@ test("validação dos quadros, datas, tamanho e campos", () => {
   assert.throws(() => encodeSection("menus", [{ ...month, days: [day(12, "pdf", "a".repeat(501))] }]));
 });
 
-test("gravação detecta conflitos e aceita repetição idempotente", () => {
-  assert.equal(checkVersion(null, null, "novo"), true);
-  assert.equal(checkVersion("a", "a", "b"), true);
-  assert.equal(checkVersion("a", "b", "b"), false);
-  assert.throws(() => checkVersion(null, "b", "c"));
-  assert.throws(() => checkVersion("a", "b", "c"));
+test("documentos novos e registros originais começam na revisão 0", () => {
+  assert.deepEqual(readVersion(), { content: null, revision: 0 });
+  assert.deepEqual(readVersion({ content: "a" }), { content: "a", revision: 0 });
+  for (const revision of [-1, 0.5, "1", null]) assert.throws(() => readVersion({ content: "", revision }));
+  assert.throws(() => readVersion({ revision: 1 }));
+});
+
+test("gravação avança uma revisão, detecta conflitos e evita duplicatas", () => {
+  const first = readVersion();
+  const a = nextVersion(first, first, "a");
+  assert.deepEqual(a, { content: "a", revision: 1 });
+  const b = nextVersion(a, a, "b");
+  assert.deepEqual(b, { content: "b", revision: 2 });
+  assert.equal(nextVersion(a, b, "b"), null);
+  assert.throws(() => nextVersion(first, b, "c"));
+  assert.throws(() => nextVersion(a, b, "c"));
+  assert.throws(() => nextVersion(a, nextVersion(b, b, "a"), "c"));
+  assert.throws(() => nextVersion(a, { ...a, content: "outra" }, "c"));
 });
 
 test("PDF parcial preserva edições manuais, dias ausentes e dias mais completos", () => {

@@ -1,10 +1,9 @@
-import { checkVersion, storagePath, type Section } from "./portal";
+import { readVersion, nextVersion, storagePath, type Section, type Version } from "./portal";
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import {
   doc,
   getFirestore,
   onSnapshot,
-  serverTimestamp,
   runTransaction,
   type Firestore,
   type Unsubscribe,
@@ -82,34 +81,27 @@ function sectionRef(section: Section, uid: string) {
   return doc(firebaseDb, collection, key);
 }
 
-function contentOf(data?: { content?: unknown }) {
-  if (!data) return null;
-  if (typeof data.content !== "string") throw Error("Formato inválido. Nada foi substituído.");
-  return data.content;
-}
-
 export function subscribeSection(
   section: Section, uid: string,
-  onData: (raw: string | null) => void,
+  onData: (value: Version) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
   return onSnapshot(sectionRef(section, uid), { includeMetadataChanges: true }, (snapshot) => {
     if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
     try {
-      onData(contentOf(snapshot.data()));
+      onData(readVersion(snapshot.data()));
     } catch (error) {
       onError(error instanceof Error ? error : Error("Falha ao ler os dados."));
     }
   }, onError);
 }
 
-export async function saveSection(section: Section, uid: string, expected: string | null, content: string) {
+export async function saveSection(section: Section, uid: string, expected: Version, content: string) {
   const ref = sectionRef(section, uid);
   await runTransaction(ref.firestore, async (transaction) => {
-    const remote = contentOf((await transaction.get(ref)).data());
-    if (checkVersion(expected, remote, content)) {
-      transaction.set(ref, { content, updatedAt: serverTimestamp() });
-    }
+    const remote = readVersion((await transaction.get(ref)).data());
+    const next = nextVersion(expected, remote, content);
+    if (next) transaction.set(ref, next);
   });
 }
 

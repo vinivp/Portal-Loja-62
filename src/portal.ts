@@ -234,7 +234,21 @@ export function encodeSection<K extends Section>(key: K, value: PortalData[K]) {
   return raw;
 }
 
-export function checkVersion(expected: string | null, remote: string | null, next: string) {
-  if (remote !== expected && remote !== next) throw Error('Outra pessoa atualizou esta seção. Confira os registros antes de tentar novamente.');
-  return remote !== next;
+export type Version = { content: string | null; revision: number };
+
+export function readVersion(data?: { content?: unknown; revision?: unknown }): Version {
+  if (!data) return { content: null, revision: 0 };
+  const revision = data.revision === undefined ? 0 : data.revision;
+  if (typeof data.content !== 'string' || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) {
+    throw Error('Formato inválido. Nada foi substituído.');
+  }
+  return { content: data.content, revision };
+}
+
+export function nextVersion(expected: Version, remote: Version, content: string) {
+  if (remote.content === content) return null;
+  if (remote.revision !== expected.revision || remote.content !== expected.content) {
+    throw Error('Outra pessoa atualizou esta seção. Confira os registros antes de tentar novamente.');
+  }
+  return { content, revision: remote.revision + 1 };
 }
