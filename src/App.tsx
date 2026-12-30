@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { isFirebaseAuthEnabled, signInFirebaseUser, signOutFirebaseUser, subscribeFirebaseAuth } from "./firebase";
-import { editStillCurrent, mergeDays, profileFor, profiles } from "./portal";
+import { editStillCurrent, getLoginErrorMessage, mergeDays, profileFor, profiles } from "./portal";
 import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
@@ -283,28 +283,6 @@ const portalSignatureText =
 
 function PortalSignature({ className = "" }: { className?: string }) {
   return <p className={["portal-signature", className].filter(Boolean).join(" ")}>{portalSignatureText}</p>;
-}
-
-function getLoginErrorMessage(loginError: unknown) {
-  const fallback = "Não foi possível acessar o portal. Confira o e-mail e a senha.";
-  const code =
-    typeof loginError === "object" && loginError !== null && "code" in loginError
-      ? String((loginError as { code?: unknown }).code)
-      : "";
-  const message = loginError instanceof Error ? loginError.message : "";
-  if (code === "auth/too-many-requests" || message.includes("auth/too-many-requests")) {
-    return "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
-  }
-
-  if (code === "auth/network-request-failed" || message.includes("auth/network-request-failed")) {
-    return "Sem conexão com o Firebase. Verifique a internet e tente novamente.";
-  }
-
-  if (code === "auth/user-disabled" || message.includes("auth/user-disabled")) {
-    return "Este acesso foi desativado. Fale com o administrador do portal.";
-  }
-
-  return fallback;
 }
 
 function LoginScreen() {

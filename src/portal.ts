@@ -113,6 +113,38 @@ export function profileFor(email?: string | null) {
   return profiles.find((profile) => profile.email === email?.trim().toLowerCase());
 }
 
+export function getLoginErrorMessage(error: unknown): string {
+  const code = typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+    ? error.code
+    : error instanceof Error ? error.message.match(/auth\/[a-z-]+/)?.[0] : undefined;
+
+  // Só indique credenciais incorretas quando a autenticação confirmar esse motivo.
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/invalid-login-credentials":
+    case "auth/wrong-password":
+    case "auth/invalid-email":
+    case "auth/user-not-found":
+    case "auth/missing-password":
+      return "Confira o e-mail e a senha do perfil selecionado e tente novamente.";
+    case "auth/too-many-requests":
+      return "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
+    case "auth/network-request-failed":
+      return "Sem conexão com o Firebase. Verifique a internet e tente novamente.";
+    case "auth/user-disabled":
+      return "Este acesso foi desativado. Fale com o administrador do portal.";
+    case "auth/permission-denied-on-the-service.":
+    case "auth/permission-denied-on-the-service":
+    case "auth/app-not-authorized":
+    case "auth/invalid-api-key":
+    case "auth/unauthorized-domain":
+    case "auth/operation-not-allowed":
+      return "O serviço de login bloqueou o acesso do portal. Peça ao administrador para verificar a configuração do Firebase.";
+    default:
+      return "Não foi possível concluir o login. Tente novamente mais tarde. Se o problema continuar, avise o administrador.";
+  }
+}
+
 export function internalUsers(users: PortalUser[]) {
   return users.filter((u) => !u.loginEnabled && !profileFor(u.email) && !profiles.some((p) => p.id === u.id));
 }

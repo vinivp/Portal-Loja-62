@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editStillCurrent, profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
+import { editStillCurrent, getLoginErrorMessage, profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
 import { blankDraft, draftKey, addOrEdit, hasPendingOrder, maskCurrency, pastedPrice, orderConditions, parseDraft } from "../src/poster.ts";
 import { parseMenuPdfLayouts, buildPdfTextLayouts } from "../src/menuPdf.ts";
 
@@ -8,6 +8,27 @@ const day = (d, source = "pdf", ...items) => ({
   id: "d" + d, date: "2026-12-" + d, source, items, title: "Dia " + d, notes: "",
 });
 const month = { id: "m", year: 2026, month: 11, title: "", notes: "" };
+
+test("bloqueios do Firebase não indicam troca de senha nem expõem a mensagem interna", () => {
+  for (const code of ["auth/permission-denied-on-the-service.", "auth/app-not-authorized", "auth/invalid-api-key", "auth/operation-not-allowed"]) {
+    const msg = getLoginErrorMessage({ code, message: "detalhe privado" });
+    assert.match(msg, /configuração do Firebase/);
+    assert.doesNotMatch(msg, /senha|detalhe privado/);
+  }
+  for (const error of [null, new Error("detalhe privado"), { code: "auth/internal-error" }]) {
+    assert.doesNotMatch(getLoginErrorMessage(error), /senha|detalhe privado/);
+  }
+});
+
+test("login preserva privacidade e distingue credenciais, rede, bloqueio e excesso de tentativas", () => {
+  const msg = getLoginErrorMessage({ code: "auth/invalid-credential" });
+  assert.match(msg, /e-mail e a senha/);
+  assert.equal(msg, getLoginErrorMessage({ code: "auth/user-not-found" }));
+  assert.equal(msg, getLoginErrorMessage({ code: "auth/wrong-password" }));
+  assert.match(getLoginErrorMessage(new Error("Firebase (auth/network-request-failed).")), /conexão/);
+  assert.match(getLoginErrorMessage({ code: "auth/too-many-requests" }), /Aguarde/);
+  assert.match(getLoginErrorMessage({ code: "auth/user-disabled" }), /desativado/);
+});
 
 test("perfis gerais têm permissões fixas e nenhum campo de senha", () => {
   assert.equal(profileFor("inexistente@example.invalid"), undefined);
