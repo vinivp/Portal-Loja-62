@@ -5,9 +5,19 @@
     <link rel="icon" type="image/png" href="/imagem/LogoApp.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#09213d" />
-    <title>Portal Loja 62</title>
+    <title>Teste isolado · Loja 62</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
   </head>
   <body>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:5px;background:#ffefac;color:#122849;font:13px system-ui">
+      <b>Simulação local · dados fictícios</b>
+      <select id="perfil" aria-label="Perfil de teste" style="width:auto;min-height:30px;padding:4px">
+        <option value="3">Colaborador</option><option value="2">Líder</option>
+        <option value="1">Gerência</option><option value="0">Desenvolvedor</option>
+      </select>
+      <label style="display:flex;flex-direction:row;align-items:center;gap:5px"><input id="falha" type="checkbox" style="width:auto;min-height:18px">Falhar ao salvar</label>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
