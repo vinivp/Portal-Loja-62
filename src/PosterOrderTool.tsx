@@ -145,6 +145,7 @@ export function PosterOrderTool({ uid }: { uid: string }) {
             <input maxLength={300} value={form.packRule} onChange={(event) => setForm({ ...form, packRule: event.target.value })} placeholder="Ex: Leve 3, pague 2" />
           </label>
         </div>
+        <small className="muted">Digite os centavos (1599 para R$ 15,99) ou cole o preço em reais (15,99).</small>
         {priceError && <div className="form-error" role="alert">{priceError}</div>}
         {form.price === "0,00" && <div className="form-error" role="alert">O preço cheio deve ser maior que zero.</div>}
         <div className="form-actions">
@@ -184,21 +185,21 @@ export function PosterOrderTool({ uid }: { uid: string }) {
           <table>
             <thead>
               <tr>
-                <th>Código</th>
-                <th>Tamanho</th>
-                <th>Preço</th>
-                <th>Condições</th>
-                <th>Ação</th>
+                <th scope="col">Código</th>
+                <th scope="col">Tamanho</th>
+                <th scope="col">Preço</th>
+                <th scope="col">Condições</th>
+                <th scope="col">Ação</th>
               </tr>
             </thead>
             <tbody>
               {orders.map((order) => (
                 <tr key={order.id}>
-                  <td><strong>{order.code}</strong></td>
-                  <td>{order.size}</td>
-                  <td>R$ {order.price}</td>
-                  <td>{orderConditions(order).join(" · ")}</td>
-                  <td>
+                  <td data-label="Código"><strong>{order.code}</strong></td>
+                  <td data-label="Tamanho">{order.size}</td>
+                  <td data-label="Preço">R$ {order.price}</td>
+                  <td data-label="Condições">{orderConditions(order).join(" · ")}</td>
+                  <td data-label="Ação">
                     <div className="icon-actions">
                       <button type="button" title="Editar" aria-label={"Editar item " + order.code} onClick={() => {
                         const { id, ...fields } = order;

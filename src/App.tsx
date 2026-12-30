@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle,
@@ -395,11 +395,15 @@ function PortalShell({
   children: ReactNode;
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
+    const toggle = menuToggle.current;
+    menuClose.current?.focus({ preventScroll: true });
     const desktopQuery = window.matchMedia("(min-width: 761px)");
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileMenuOpen(false);
@@ -414,6 +418,7 @@ function PortalShell({
 
     return () => {
       document.body.style.overflow = previousOverflow;
+      toggle?.focus({ preventScroll: true });
       window.removeEventListener("keydown", closeOnEscape);
       desktopQuery.removeEventListener("change", closeOnDesktop);
     };
@@ -485,12 +490,13 @@ function PortalShell({
   return (
     <div className="portal-shell">
       <button
-        aria-label="Fechar menu"
+        aria-hidden="true"
+        tabIndex={-1}
         className={mobileMenuOpen ? "sidebar-backdrop open" : "sidebar-backdrop"}
         onClick={() => setMobileMenuOpen(false)}
         type="button"
       />
-      <aside className={mobileMenuOpen ? "sidebar open" : "sidebar"}>
+      <aside id="menu-principal" className={mobileMenuOpen ? "sidebar open" : "sidebar"}>
         <div className="sidebar-header">
           <button
             className="brand"
@@ -508,6 +514,7 @@ function PortalShell({
           </button>
           <button
             aria-label="Fechar menu"
+            ref={menuClose}
             className="sidebar-close-button"
             onClick={() => setMobileMenuOpen(false)}
             title="Fechar menu"
@@ -544,7 +551,7 @@ function PortalShell({
         </nav>
       </aside>
 
-      <div className="main-area">
+      <div className="main-area" inert={mobileMenuOpen}>
         <header className="topbar">
           <div className="topbar-title">
             <img className="topbar-logo" src="/imagem/LogoApp.png" alt="" />
@@ -553,9 +560,11 @@ function PortalShell({
           <div className="user-chip">
             <span>
               <strong>{user.name}</strong>
-              {user.roleName} · {user.permission}
+              <small>{user.roleName === "Lider" ? "Líder" : user.roleName} · {user.permission === "Lider" ? "Líder" : user.permission}</small>
             </span>
             <button
+              ref={menuToggle}
+              aria-controls="menu-principal"
               aria-expanded={mobileMenuOpen}
               aria-label="Abrir menu"
               className="mobile-menu-button"
@@ -616,7 +625,7 @@ function Dashboard({
   const latestMenuMonth = getLatestMenuMonthWithDays(menus);
   const monthMenuCount = latestMenuMonth?.days.length ?? 0;
   const menuCountLabel = latestMenuMonth
-    ? `dias no cardápio de ${months[latestMenuMonth.month].toLowerCase()}/${latestMenuMonth.year}`
+    ? `${monthMenuCount === 1 ? "dia" : "dias"} no cardápio de ${months[latestMenuMonth.month].toLowerCase()}/${latestMenuMonth.year}`
     : "dias de cardápio cadastrados";
 
   const shortcuts: { page: PageKey; icon: ReactNode; title: string; text: string }[] = [
@@ -664,8 +673,8 @@ function Dashboard({
         </button>
       </section>
       <div className="stats-grid">
-        <StatCard icon={<CalendarRange size={22} />} label="férias previstas para hoje" value={`${activeVacationCount}`} />
-        <StatCard icon={<Cake size={22} />} label="aniversários neste mês" value={`${monthBirthdayCount}`} tone="yellow" />
+        <StatCard icon={<CalendarRange size={22} />} label={activeVacationCount === 1 ? "pessoa de férias pelo calendário" : "pessoas de férias pelo calendário"} value={`${activeVacationCount}`} />
+        <StatCard icon={<Cake size={22} />} label={monthBirthdayCount === 1 ? "aniversário neste mês" : "aniversários neste mês"} value={`${monthBirthdayCount}`} tone="yellow" />
         <StatCard icon={<Utensils size={22} />} label={menuCountLabel} value={`${monthMenuCount}`} tone="green" />
         <StatCard icon={<ShieldCheck size={22} />} label="nível de permissão" value={user.permission} tone="red" />
       </div>
@@ -844,7 +853,7 @@ function VacationPage({
       {editable && (
         <div className="admin-layout">
           <form className="form-panel" onSubmit={saveBoard}>
-            <h2>{editingBoardId ? "Editar box do mês" : "Criar box do mês"}</h2>
+            <h2>{editingBoardId ? "Editar mês" : "Cadastrar mês"}</h2>
             <div className="form-grid">
               <label>
                 Ano
@@ -862,7 +871,7 @@ function VacationPage({
               </label>
             </div>
             <label>
-              Título do box
+              Título do mês
               <input value={boardForm.title} onChange={(event) => setBoardForm({ ...boardForm, title: event.target.value })} placeholder="Ex: Férias de Agosto" />
             </label>
             <label>
@@ -871,7 +880,7 @@ function VacationPage({
             </label>
             <div className="form-actions">
               <button className="primary-button" type="submit">
-                <Save size={17} /> Salvar box
+                <Save size={17} /> Salvar mês
               </button>
               {editingBoardId && (
                 <button className="ghost-button" type="button" onClick={() => {
@@ -887,7 +896,7 @@ function VacationPage({
           <form className="form-panel" onSubmit={saveVacationEntry}>
             <h2>{editingEntryId ? "Editar linha" : "Adicionar pessoa"}</h2>
             <label>
-              Box do mês
+              Mês de referência
               <select disabled={!!editingEntry} value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
                 {sortBoards(boards).map((board) => (
                   <option key={board.id} value={board.id}>
@@ -954,7 +963,7 @@ function VacationPage({
       )}
 
       <div className="board-grid">
-        {filteredBoards.length === 0 && <EmptyState text="Nenhum box lançado para o filtro escolhido." />}
+        {filteredBoards.length === 0 && <EmptyState text="Não há registros para o período selecionado." />}
         {filteredBoards.map((board) => (
           <section className="month-board" key={board.id}>
             <div className="month-board-header">
@@ -967,7 +976,7 @@ function VacationPage({
                 <div className="icon-actions">
                   <button
                     type="button"
-                    title="Editar box"
+                    title="Editar mês"
                     onClick={() => {
                       setEditingBoard(board);
                       setBoardForm({ year: board.year, month: board.month, title: board.title, notes: board.notes });
@@ -975,7 +984,7 @@ function VacationPage({
                   >
                     <Pencil size={16} />
                   </button>
-                  <button type="button" title="Excluir box" onClick={() => deleteBoard(board.id)}>
+                  <button type="button" title="Excluir mês" onClick={() => deleteBoard(board.id)}>
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -985,29 +994,29 @@ function VacationPage({
               <table>
                 <thead>
                   <tr>
-                    <th>Nome</th>
-                    <th>Setor</th>
-                    <th>Saiu</th>
-                    <th>Volta</th>
-                    <th>Status</th>
-                    {editable && <th>Ações</th>}
+                    <th scope="col">Nome</th>
+                    <th scope="col">Setor</th>
+                    <th scope="col">Período</th>
+                    <th scope="col">Retorno</th>
+                    <th scope="col">Status</th>
+                    {editable && <th scope="col">Ações</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {board.entries.map((entry) => (
                     <tr key={entry.id}>
-                      <td>
+                      <td data-label="Nome">
                         <strong>{entry.person}</strong>
                         {entry.notes && <small>{entry.notes}</small>}
                       </td>
-                      <td>{entry.sector || "-"}</td>
-                      <td>{formatDate(entry.startDate)} até {formatDate(entry.endDate)}</td>
-                      <td>{formatDate(entry.returnDate)}</td>
-                      <td>
+                      <td data-label="Setor">{entry.sector || "-"}</td>
+                      <td data-label="Período">{formatDate(entry.startDate)} até {formatDate(entry.endDate)}</td>
+                      <td data-label="Retorno">{formatDate(entry.returnDate)}</td>
+                      <td data-label="Status">
                         <span className={`status-pill ${entry.status === "Em férias" ? "red" : entry.status === "Retornou" ? "green" : ""}`}>{entry.status}</span>
                       </td>
                       {editable && (
-                        <td>
+                        <td data-label="Ações">
                           <div className="icon-actions">
                             <button type="button" onClick={() => editEntry(board.id, entry)} title="Editar">
                               <Pencil size={15} />
@@ -1022,7 +1031,7 @@ function VacationPage({
                   ))}
                   {board.entries.length === 0 && (
                     <tr>
-                      <td colSpan={editable ? 6 : 5}>Nenhuma linha lançada neste box.</td>
+                      <td colSpan={editable ? 6 : 5}>Nenhuma pessoa cadastrada neste mês.</td>
                     </tr>
                   )}
                 </tbody>
@@ -1121,14 +1130,14 @@ function BirthdayPage({
       <SectionHeader
         icon={<Cake size={18} />}
         title={editable ? "Admin Aniversariantes" : "Aniversariantes Mensais"}
-        subtitle="Boxes mensais com aniversariantes e mensagens da loja."
+        subtitle="Confira os aniversariantes e as mensagens de cada mês."
       />
       <BoardFilters year={year} month={month} setYear={setYear} setMonth={setMonth} />
 
       {editable && (
         <div className="admin-layout">
           <form className="form-panel" onSubmit={saveBoard}>
-            <h2>{editingBoardId ? "Editar box" : "Criar box do mês"}</h2>
+            <h2>{editingBoardId ? "Editar mês" : "Cadastrar mês"}</h2>
             <div className="form-grid">
               <label>
                 Ano
@@ -1153,7 +1162,7 @@ function BirthdayPage({
             </label>
             <div className="form-actions">
               <button className="primary-button" type="submit">
-                <Save size={17} /> Salvar box
+                <Save size={17} /> Salvar mês
               </button>
               {editingBoardId && (
                 <button className="ghost-button" type="button" onClick={() => {
@@ -1169,7 +1178,7 @@ function BirthdayPage({
           <form className="form-panel" onSubmit={saveBirthdayEntry}>
             <h2>{editingEntryId ? "Editar aniversariante" : "Adicionar aniversariante"}</h2>
             <label>
-              Box do mês
+              Mês de referência
               <select disabled={!!editingEntry} value={selectedBoard?.id ?? ""} onChange={(event) => setSelectedBoardId(event.target.value)}>
                 {sortBoards(boards).map((board) => (
                   <option key={board.id} value={board.id}>{board.title} · {months[board.month]}/{board.year}</option>
@@ -1216,7 +1225,7 @@ function BirthdayPage({
       )}
 
       <div className="board-grid">
-        {filteredBoards.length === 0 && <EmptyState text="Nenhum box de aniversariantes encontrado." />}
+        {filteredBoards.length === 0 && <EmptyState text="Não há aniversariantes no período selecionado." />}
         {filteredBoards.map((board) => (
           <section className="month-board birthday-board" key={board.id}>
             <div className="month-board-header">
@@ -1233,11 +1242,11 @@ function BirthdayPage({
                       setEditingBoard(board);
                       setBoardForm({ year: board.year, month: board.month, title: board.title, notes: board.notes });
                     }}
-                    title="Editar box"
+                    title="Editar mês"
                   >
                     <Pencil size={16} />
                   </button>
-                  <button type="button" onClick={() => window.confirm("Excluir este mês e todos os aniversários?") && void setBoards((current) => current.filter((item) => item.id !== board.id))} title="Excluir box">
+                  <button type="button" onClick={() => window.confirm("Excluir este mês e todos os aniversários?") && void setBoards((current) => current.filter((item) => item.id !== board.id))} title="Excluir mês">
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -1278,7 +1287,7 @@ function BirthdayPage({
                     )}
                   </article>
                 ))}
-              {board.entries.length === 0 && <EmptyState text="Nenhum aniversariante lançado neste box." />}
+              {board.entries.length === 0 && <EmptyState text="Nenhum aniversariante cadastrado neste mês." />}
             </div>
           </section>
         ))}
@@ -1994,28 +2003,29 @@ function UsersAdminPage({
           <table>
             <thead>
               <tr>
-                <th>Nome</th>
-                <th>Cargo</th>
-                <th>Permissão</th>
-                <th>Setor</th>
-                <th>Turno</th>
-                <th>Login</th>
-                <th>Ações</th>
+                <th scope="col">Nome</th>
+                <th scope="col">Cargo</th>
+                <th scope="col">Permissão</th>
+                <th scope="col">Setor</th>
+                <th scope="col">Turno</th>
+                <th scope="col">Login</th>
+                <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
+              {filteredUsers.length === 0 && <tr><td colSpan={7} className="muted">Nenhum cadastro corresponde à busca.</td></tr>}
               {filteredUsers.map((user) => (
                 <tr key={user.id}>
-                  <td>
+                  <td data-label="Nome">
                     <strong>{user.name}</strong>
                     <small>{user.email}</small>
                   </td>
-                  <td>{user.roleName}</td>
-                  <td><span className={`status-pill ${user.permission === "Admin" ? "red" : user.permission === "Lider" ? "yellow" : "green"}`}>{user.permission}</span></td>
-                  <td>{user.sector || "-"}</td>
-                  <td>{user.shift}</td>
-                  <td><span className={`status-pill ${user.loginEnabled ? "green" : ""}`}>{user.loginEnabled ? "Geral" : "Interno"}</span></td>
-                  <td>
+                  <td data-label="Cargo">{user.roleName}</td>
+                  <td data-label="Permissão"><span className={`status-pill ${user.permission === "Admin" ? "red" : user.permission === "Lider" ? "yellow" : "green"}`}>{user.permission}</span></td>
+                  <td data-label="Setor">{user.sector || "-"}</td>
+                  <td data-label="Turno">{user.shift}</td>
+                  <td data-label="Login"><span className={`status-pill ${user.loginEnabled ? "green" : ""}`}>{user.loginEnabled ? "Geral" : "Interno"}</span></td>
+                  <td data-label="Ações">
                     {user.loginEnabled ? <span className="muted">Firebase</span> : <div className="icon-actions">
                       <button
                         type="button"
