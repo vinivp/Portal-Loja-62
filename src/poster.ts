@@ -35,7 +35,8 @@ export function parseDraft(raw: string | null): Draft {
   if (raw === null) return blankDraft();
   const d = JSON.parse(raw) as Draft;
   if (!d || !Array.isArray(d.orders) || !isItem(d.form) ||
-      !d.orders.every(o => isItem(o) && typeof o.id === "string" && o.code && o.price) ||
+      !d.orders.every(o => isItem(o) && typeof o.id === "string" && o.id && o.code && o.price && o.price !== "0,00") ||
+      new Set(d.orders.map(item => item.id)).size !== d.orders.length ||
       (d.editing !== null && !d.orders.some(o => o.id === d.editing))) throw Error("Rascunho inválido");
   return d;
 }
@@ -54,6 +55,23 @@ export function maskCurrency(value: string) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+export function hasPendingOrder(draft: Draft) {
+  const form = draft.form;
+  return !!(draft.editing || form.code || form.price || form.packRule.trim() ||
+    form.dePrice || form.savePrice || form.cardPrice);
+}
+
+// A digitação continua em centavos. Colar um valor substitui o campo em reais.
+export function pastedPrice(input: string) {
+  const text = input.trim().replace(/^R\$\s*/i, "");
+  const match = /^(\d{1,3}(?:\.\d{3})+|\d{1,9})(?:,(\d{1,2}))?$/.exec(text)
+    ?? /^(\d{1,9})\.(\d{1,2})$/.exec(text);
+  if (!match) return null;
+  const whole = match[1].replaceAll(".", "");
+  if (whole.length > 9) return null;
+  return maskCurrency(whole + (match[2] ?? "").padEnd(2, "0"));
 }
 
 export function orderConditions(order: PosterOrder) {

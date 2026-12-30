@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   BriefcaseBusiness,
   Cake,
   Calculator,
@@ -38,11 +39,14 @@ import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
 import { usePortal, type StateUpdate, type SyncStatus } from "./usePortal";
+import { calculateShift, currentVacations, storeDate } from "./rotina";
 import { PosterOrderTool } from "./PosterOrderTool";
 import { readMenuPdf } from "./readMenuPdf";
 import { formatMenuItemCase, PDF_MENU_ITEMS_PER_DAY, type ParsedPdfMenu } from "./menuPdf";
 import "./App.css";
 
+type CartazistaTab = "orders" | "notes" | "tools";
+type NoteDraft = { original: string; text: string };
 type PageKey =
   | "dashboard"
   | "cartazista"
@@ -100,7 +104,7 @@ const cartazistaExternalTools = [
   },
 ] as const;
 
-const generalSidebarExternalToolIds = ["apex", "dtfaceum", "portal-savegnago", "portal-colaborador"];
+const generalSidebarExternalToolIds = ["dtfaceum", "portal-savegnago", "portal-colaborador"];
 
 type VacationForm = {
   person: string;
@@ -175,19 +179,6 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("pt-BR").format(date);
 }
 
-function toMinutes(time: string) {
-  if (!time) return 0;
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function fromMinutes(minutes: number) {
-  const normalized = ((minutes % 1440) + 1440) % 1440;
-  const hours = Math.floor(normalized / 60);
-  const mins = normalized % 60;
-  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
-}
-
 function sortBoards<T>(boards: MonthlyBoard<T>[]) {
   return [...boards].sort((a, b) => b.year - a.year || b.month - a.month);
 }
@@ -207,7 +198,7 @@ function fieldLabel(permission: Permission) {
 }
 
 function getCurrentYear() {
-  return new Date().getFullYear();
+  return storeDate().year;
 }
 
 function getLatestMenuMonthWithDays(menus: MenuMonth[]) {
@@ -221,7 +212,9 @@ function StatCard({
   label,
   value,
   tone,
+  detail,
 }: {
+  detail?: string;
   icon: ReactNode;
   label: string;
   value: string;
@@ -232,6 +225,7 @@ function StatCard({
       <span className="stat-icon">{icon}</span>
       <div>
         <strong>{value}</strong>
+        {detail && <small className="day-offset">{detail}</small>}
         <span>{label}</span>
       </div>
     </div>
@@ -571,7 +565,7 @@ function PortalShell({
             >
               <MenuIcon size={21} />
             </button>
-            <button type="button" onClick={onLogout} title="Sair">
+            <button type="button" disabled={syncStatus.mode === "connecting"} onClick={onLogout} aria-label="Sair" title="Sair">
               <LogOut size={18} />
             </button>
           </div>
@@ -589,32 +583,43 @@ function PortalShell({
 
 function Dashboard({
   user,
+  openOrders,
   vacations,
   birthdays,
   menus,
   setActivePage,
 }: {
   user: PortalUser;
+  openOrders: () => void;
   vacations: MonthlyBoard<VacationEntry>[];
   birthdays: MonthlyBoard<BirthdayEntry>[];
   menus: MenuMonth[];
   setActivePage: (page: PageKey) => void;
 }) {
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const activeVacationCount = vacations
-    .flatMap((board) => board.entries)
-    .filter((entry) => entry.status === "Em férias").length;
-  const monthBirthdayCount =
-    birthdays.find((board) => board.month === currentMonth && board.year === currentYear)?.entries.length ?? 0;
+  const [today, setToday] = useState(() => storeDate());
+  useEffect(() => {
+    const refresh = () => {
+      const next = storeDate();
+      setToday(previous => previous.iso === next.iso ? previous : next);
+    };
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const activeVacationCount = currentVacations(vacations, today.iso).length;
+  const monthBirthdayCount = birthdays
+    .filter(board => board.month === today.month && board.year === today.year)
+    .reduce((count, board) => count + board.entries.length, 0);
   const latestMenuMonth = getLatestMenuMonthWithDays(menus);
   const monthMenuCount = latestMenuMonth?.days.length ?? 0;
   const menuCountLabel = latestMenuMonth
     ? `dias no cardápio de ${months[latestMenuMonth.month].toLowerCase()}/${latestMenuMonth.year}`
     : "dias de cardápio cadastrados";
 
-  const shortcuts: { page: PageKey; icon: ReactNode; title: string; text: string; permission?: Permission }[] = [
+  const shortcuts: { page: PageKey; icon: ReactNode; title: string; text: string }[] = [
     {
       page: "vacations",
       icon: <CalendarRange />,
@@ -634,11 +639,10 @@ function Dashboard({
       text: "Acompanhe o cardápio diário e meses importados.",
     },
     {
-      page: "scale",
-      icon: <ClipboardList />,
-      title: "Escala 5x2",
-      text: "Gerador em desenvolvimento.",
-      permission: "Lider",
+      page: "calculators",
+      icon: <Calculator />,
+      title: "Calculadora de ponto",
+      text: "Calcule o intervalo, a saída e o próximo turno.",
     },
   ];
 
@@ -647,19 +651,27 @@ function Dashboard({
       <SectionHeader
         icon={<Home size={18} />}
         title={`Olá, ${user.name.split(" ")[0]}`}
-        subtitle="Aqui está o resumo operacional do Portal Loja 62."
+        subtitle={`${today.day} de ${months[today.month].toLowerCase()} de ${today.year} · Loja 62`}
       />
+      <section className="order-shortcut" aria-labelledby="pedido-titulo">
+        <div className="order-shortcut-icon"><ClipboardList size={28} aria-hidden="true" /></div>
+        <div>
+          <h2 id="pedido-titulo">Pedido de cartaz</h2>
+          <p>Monte a lista para o CPD ou continue o rascunho deste navegador.</p>
+        </div>
+        <button type="button" onClick={openOrders}>
+          Abrir pedido <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </section>
       <div className="stats-grid">
-        <StatCard icon={<CalendarRange size={22} />} label="pessoas em férias agora" value={`${activeVacationCount}`} />
+        <StatCard icon={<CalendarRange size={22} />} label="férias previstas para hoje" value={`${activeVacationCount}`} />
         <StatCard icon={<Cake size={22} />} label="aniversários neste mês" value={`${monthBirthdayCount}`} tone="yellow" />
         <StatCard icon={<Utensils size={22} />} label={menuCountLabel} value={`${monthMenuCount}`} tone="green" />
         <StatCard icon={<ShieldCheck size={22} />} label="nível de permissão" value={user.permission} tone="red" />
       </div>
 
       <section className="dashboard-grid">
-        {shortcuts
-          .filter((shortcut) => !shortcut.permission || hasLeaderAccess(user))
-          .map((shortcut) => (
+        {shortcuts.map((shortcut) => (
             <button key={shortcut.page} className="shortcut-card" type="button" onClick={() => setActivePage(shortcut.page)}>
               <span>{shortcut.icon}</span>
               <strong>{shortcut.title}</strong>
@@ -723,7 +735,7 @@ function VacationPage({
 }) {
   const [year, setYear] = useState(getCurrentYear());
   const [month, setMonth] = useState<number | "all">("all");
-  const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+  const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   const [selectedBoardId, setSelectedBoardId] = useState(boards[0]?.id ?? "");
   const [vacationForm, setVacationForm] = useState<VacationForm>(emptyVacationForm);
   const [editingEntry, setEditingEntry] = useState<VacationEntry | null>(null);
@@ -758,7 +770,7 @@ function VacationPage({
     }
     setYear(boardForm.year);
     setMonth(boardForm.month);
-    setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+    setBoardForm({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   }
 
   async function deleteBoard(id: string) {
@@ -864,7 +876,7 @@ function VacationPage({
               {editingBoardId && (
                 <button className="ghost-button" type="button" onClick={() => {
                   setEditingBoard(null);
-                  setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+                  setBoardForm({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
                 }}>
                   <X size={17} /> Cancelar
                 </button>
@@ -1034,7 +1046,7 @@ function BirthdayPage({
 }) {
   const [year, setYear] = useState(getCurrentYear());
   const [month, setMonth] = useState<number | "all">("all");
-  const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+  const [boardForm, setBoardForm] = useState({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   const [selectedBoardId, setSelectedBoardId] = useState(boards[0]?.id ?? "");
   const [birthdayForm, setBirthdayForm] = useState<BirthdayForm>(emptyBirthdayForm);
   const [editingEntry, setEditingEntry] = useState<BirthdayEntry | null>(null);
@@ -1067,7 +1079,7 @@ function BirthdayPage({
     }
     setYear(boardForm.year);
     setMonth(boardForm.month);
-    setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+    setBoardForm({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   }
 
   async function saveBirthdayEntry(event: FormEvent) {
@@ -1146,7 +1158,7 @@ function BirthdayPage({
               {editingBoardId && (
                 <button className="ghost-button" type="button" onClick={() => {
                   setEditingBoard(null);
-                  setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+                  setBoardForm({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
                 }}>
                   <X size={17} /> Cancelar
                 </button>
@@ -1286,7 +1298,7 @@ function MenuPage({
 }) {
   const [year, setYear] = useState(getCurrentYear());
   const [month, setMonth] = useState<number | "all">("all");
-  const [monthForm, setMonthForm] = useState({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+  const [monthForm, setMonthForm] = useState({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   const [selectedMonthId, setSelectedMonthId] = useState(menus[0]?.id ?? "");
   const [dayForm, setDayForm] = useState<MenuDayForm>(emptyMenuDayForm);
   const [editingDay, setEditingDay] = useState<MenuDay | null>(null);
@@ -1328,7 +1340,7 @@ function MenuPage({
     setSelectedMonthId(id);
     setYear(monthForm.year);
     setMonth(monthForm.month);
-    setMonthForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
+    setMonthForm({ year: getCurrentYear(), month: storeDate().month, title: "", notes: "" });
   }
 
   async function saveDay(event: FormEvent) {
@@ -1622,11 +1634,16 @@ function MenuPage({
   );
 }
 
-function CartazistaNotes({ note, onSave }: { note: string; onSave: (note: string) => Promise<boolean> }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [original, setOriginal] = useState(note);
+type NotesProps = {
+  note: string;
+  draft: NoteDraft | null;
+  setDraft: (value: NoteDraft | null) => void;
+  onSave: (value: string) => Promise<boolean>;
+};
+
+function CartazistaNotes({ note, draft, setDraft, onSave }: NotesProps) {
   const [saved, setSaved] = useState(false);
-  const conflict = draft !== null && original !== note && draft !== note;
+  const conflict = draft !== null && draft.original !== note && draft.text !== note;
   async function save(next: string) {
     if (conflict && !window.confirm("Esta conta recebeu uma alteração. Substituir o texto do servidor pelo seu?")) return;
     if (await onSave(next)) {
@@ -1640,17 +1657,18 @@ function CartazistaNotes({ note, onSave }: { note: string; onSave: (note: string
       <h2>Anotações da conta</h2>
       <p className="muted">Quem usa este mesmo login também vê estas anotações.</p>
       <textarea
-        value={draft ?? note} maxLength={30000} aria-label="Anotações da conta"
+        value={draft?.text ?? note} maxLength={30000} aria-label="Anotações da conta"
         onChange={(event) => {
-          if (draft === null) setOriginal(note);
-          setDraft(event.target.value);
+          const text = event.target.value;
+          setDraft(text === note ? null : { original: draft?.original ?? note, text });
           setSaved(false);
         }}
         placeholder="Digite suas anotações do dia..."
       />
-      {conflict && <div className="notice" role="alert">A conta foi atualizada em outro aparelho. <button type="button" className="ghost-button" onClick={() => setDraft(null)}>Usar texto do servidor</button></div>}
+      {draft && !conflict && <span className="muted" role="status">Rascunho nesta aba. Salve para sincronizar com a conta.</span>}
+      {conflict && <div className="notice" role="alert">A conta foi atualizada em outro aparelho. <button type="button" className="ghost-button" onClick={() => { if (window.confirm("Descartar o rascunho desta aba e usar a versão salva?")) setDraft(null); }}>Usar texto do servidor</button></div>}
       <div className="form-actions">
-        <button className="primary-button" type="button" disabled={draft === null} onClick={() => void save(draft ?? note)}>
+        <button className="primary-button" type="button" disabled={draft === null} onClick={() => void save(draft?.text ?? note)}>
           <Save size={17} /> Salvar anotações
         </button>
         <button className="ghost-button" type="button" onClick={() => {
@@ -1665,17 +1683,15 @@ function CartazistaNotes({ note, onSave }: { note: string; onSave: (note: string
 }
 
 function CartazistaPage({
-  setActivePage,
-  note,
-  onSaveNote,
-  uid,
+  setActivePage, notes, uid, tab, setTab, canOpenApex,
 }: {
   setActivePage: (page: PageKey) => void;
-  note: string;
+  notes: NotesProps;
   uid: string;
-  onSaveNote: (note: string) => Promise<boolean>;
+  tab: CartazistaTab;
+  setTab: (value: CartazistaTab) => void;
+  canOpenApex: boolean;
 }) {
-  const [tab, setTab] = useState<"tools" | "orders" | "notes">("tools");
 
   return (
     <>
@@ -1685,9 +1701,9 @@ function CartazistaPage({
         subtitle="Ferramentas de cartazeamento integradas ao Portal Loja 62."
       />
       <div className="segmented cartazista-tabs">
-        <button className={tab === "tools" ? "active" : ""} type="button" onClick={() => setTab("tools")}>Ferramentas</button>
-        <button className={tab === "orders" ? "active" : ""} type="button" onClick={() => setTab("orders")}>Pedido de Cartaz</button>
-        <button className={tab === "notes" ? "active" : ""} type="button" onClick={() => setTab("notes")}>Anotações</button>
+        <button aria-pressed={tab === "tools"} className={tab === "tools" ? "active" : ""} type="button" onClick={() => setTab("tools")}>Ferramentas</button>
+        <button aria-pressed={tab === "orders"} className={tab === "orders" ? "active" : ""} type="button" onClick={() => setTab("orders")}>Pedido de Cartaz</button>
+        <button aria-pressed={tab === "notes"} className={tab === "notes" ? "active" : ""} type="button" onClick={() => setTab("notes")}>Anotações</button>
       </div>
 
       {tab === "tools" && (
@@ -1707,7 +1723,7 @@ function CartazistaPage({
             <strong>Bloco de Anotações</strong>
             <span>Anotações salvas no portal.</span>
           </button>
-          {cartazistaExternalTools.map((tool) => (
+          {cartazistaExternalTools.filter(tool => tool.id !== "apex" || canOpenApex).map((tool) => (
             <a className="cartazista-tool" href={tool.href} key={tool.title} target="_blank" rel="noreferrer">
               {tool.renderIcon(21)}
               <strong>{tool.title}</strong>
@@ -1717,7 +1733,7 @@ function CartazistaPage({
         </section>
       )}
       {tab === "orders" && <PosterOrderTool key={uid} uid={uid} />}
-      {tab === "notes" && <CartazistaNotes note={note} onSave={onSaveNote} />}
+      {tab === "notes" && <CartazistaNotes {...notes} />}
 
       <a className="source-reference" href="https://github.com/vinivp/Portal-do-Cartazista" target="_blank" rel="noreferrer">
         <ExternalLink size={15} /> Projeto original Portal do Cartazista
@@ -1735,53 +1751,35 @@ function CalculatorsPage() {
       <SectionHeader
         icon={<Calculator size={18} />}
         title="Calculadoras de Ponto"
-        subtitle="Calcule saída, retorno do almoço e descanso mínimo nas jornadas de 7h20 ou 8h48."
+        subtitle="Calcule os horários da jornada, inclusive quando o turno passa da meia-noite."
       />
       <div className="segmented">
-        <button className={mode === "7h20" ? "active" : ""} type="button" onClick={() => setMode("7h20")}>
+        <button aria-pressed={mode === "7h20"} className={mode === "7h20" ? "active" : ""} type="button" onClick={() => setMode("7h20")}>
           7h20m
         </button>
-        <button className={mode === "8h48" ? "active" : ""} type="button" onClick={() => setMode("8h48")}>
+        <button aria-pressed={mode === "8h48"} className={mode === "8h48" ? "active" : ""} type="button" onClick={() => setMode("8h48")}>
           8h48m
         </button>
       </div>
-      <PointCalculator key={mode} targetMinutes={targetMinutes} title={`Calculadora ${mode}`} />
+      <PointCalculator targetMinutes={targetMinutes} title={`Calculadora ${mode}`} />
     </>
   );
 }
 
-function PointCalculator({ targetMinutes, title }: { targetMinutes: number; title: string }) {
+function dayLabel(days: number) {
+  return days === 0 ? "Mesmo dia" : days === 1 ? "Dia seguinte" : `+${days} dias`;
+}
+
+function PointCalculator({ targetMinutes, title }: { targetMinutes: 440 | 528; title: string }) {
   const [entry, setEntry] = useState("08:00");
   const [lunchOut, setLunchOut] = useState("12:00");
   const [lunchMinutes, setLunchMinutes] = useState(70);
 
-  const result = useMemo<
-    | { kind: "error"; message: string }
-    | { kind: "ok"; lunchReturn: string; finalOut: string; nextAllowed: string; worked: string }
-    | null
-  >(() => {
-    const entryMinutes = toMinutes(entry);
-    const lunchOutMinutes = toMinutes(lunchOut);
-    const workedBeforeLunch = lunchOutMinutes - entryMinutes;
-    if (!entry || !lunchOut) return null;
-    if (workedBeforeLunch < 120) return { kind: "error", message: "Bloqueado: almoço antes de 2h de trabalho." };
-    if (workedBeforeLunch > 360) return { kind: "error", message: "Bloqueado: máximo de 6h antes do almoço excedido." };
-    const lunchReturn = lunchOutMinutes + lunchMinutes;
-    const remaining = targetMinutes - workedBeforeLunch;
-    const finalOut = lunchReturn + remaining;
-    const nextAllowed = finalOut + 660;
-    return {
-      kind: "ok",
-      lunchReturn: fromMinutes(lunchReturn),
-      finalOut: fromMinutes(finalOut),
-      nextAllowed: fromMinutes(nextAllowed),
-      worked: `${Math.floor(targetMinutes / 60)}h${String(targetMinutes % 60).padStart(2, "0")}m`,
-    };
-  }, [entry, lunchOut, lunchMinutes, targetMinutes]);
+  const result = calculateShift(entry, lunchOut, lunchMinutes, targetMinutes);
 
   return (
     <section className="calculator-panel">
-      <form className="form-panel">
+      <form className="form-panel" onSubmit={event => event.preventDefault()}>
         <h2>{title}</h2>
         <div className="form-grid three">
           <label>
@@ -1789,11 +1787,11 @@ function PointCalculator({ targetMinutes, title }: { targetMinutes: number; titl
             <input type="time" value={entry} onChange={(event) => setEntry(event.target.value)} />
           </label>
           <label>
-            Saída almoço
+            Saída para o intervalo
             <input type="time" value={lunchOut} onChange={(event) => setLunchOut(event.target.value)} />
           </label>
           <label>
-            Tempo de almoço
+            Duração do intervalo
             <select value={lunchMinutes} onChange={(event) => setLunchMinutes(Number(event.target.value))}>
               <option value={60}>1h00</option>
               <option value={70}>1h10</option>
@@ -1803,7 +1801,7 @@ function PointCalculator({ targetMinutes, title }: { targetMinutes: number; titl
           </label>
         </div>
       </form>
-      <div className="result-panel">
+      <div className="result-panel" aria-live="polite">
         {result?.kind === "error" ? (
           <div className="danger-box">
             <AlertTriangle size={20} />
@@ -1812,12 +1810,12 @@ function PointCalculator({ targetMinutes, title }: { targetMinutes: number; titl
         ) : result?.kind === "ok" ? (
           <>
             <div className="success-box">
-              <CheckCircle2 size={20} /> Horários dentro das normas
+              <CheckCircle2 size={20} /> Horários calculados com 11 horas de descanso entre turnos
             </div>
             <div className="result-grid">
-              <StatCard icon={<Clock />} label="retorno do almoço" value={result.lunchReturn} tone="green" />
-              <StatCard icon={<Clock />} label="hora de ir embora" value={result.finalOut} tone="red" />
-              <StatCard icon={<RotateCcw />} label="próximo turno permitido" value={result.nextAllowed} tone="yellow" />
+              <StatCard icon={<Clock />} label="retorno do intervalo" value={result.lunchReturn.time} detail={dayLabel(result.lunchReturn.days)} tone="green" />
+              <StatCard icon={<Clock />} label="saída do turno" value={result.finalOut.time} detail={dayLabel(result.finalOut.days)} tone="red" />
+              <StatCard icon={<RotateCcw />} label="próximo turno estimado" value={result.nextAllowed.time} detail={dayLabel(result.nextAllowed.days)} tone="yellow" />
               <StatCard icon={<BriefcaseBusiness />} label="jornada calculada" value={result.worked} />
             </div>
           </>
@@ -2055,6 +2053,18 @@ function UsersAdminPage({
 function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
   const { data, syncStatus, syncError, write } = usePortal(uid, user);
   const [activePage, setActivePage] = useState<PageKey>("dashboard");
+  const [tab, setTab] = useState<CartazistaTab>("tools");
+  const [draft, setDraft] = useState<NoteDraft | null>(null);
+  const unsaved = !!draft && draft.text !== data?.note;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
   if (syncError || !data) return <PortalSyncScreen error={syncError} />;
 
   const { users, vacations, birthdays, menus, note } = data;
@@ -2070,24 +2080,36 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
     if (leaderPage && !hasLeaderAccess(user)) return;
     if (adminPage && !hasAdminAccess(user)) return;
     setActivePage(page);
+    window.scrollTo(0, 0);
   };
 
+  const openTab = (value: CartazistaTab) => {
+    if (syncStatus.mode === "connecting") return;
+    setTab(value);
+    guardedSetPage("cartazista");
+  };
+  const dashboard = (
+    <Dashboard user={user} vacations={vacations} birthdays={birthdays} menus={menus}
+      setActivePage={guardedSetPage} openOrders={() => openTab("orders")} />
+  );
   const pages: Record<PageKey, ReactNode> = {
-    dashboard: <Dashboard user={user} vacations={vacations} birthdays={birthdays} menus={menus} setActivePage={guardedSetPage} />,
+    dashboard,
     cartazista: (
       <CartazistaPage
         setActivePage={guardedSetPage}
-        note={note}
         uid={uid}
-        onSaveNote={(text) => write("note", text)}
+        tab={tab}
+        setTab={setTab}
+        canOpenApex={hasLeaderAccess(user)}
+        notes={{ note, draft, setDraft, onSave: text => write("note", text) }}
       />
     ),
     vacations: <VacationPage boards={vacations} setBoards={setVacations} editable={false} />,
     birthdays: <BirthdayPage boards={birthdays} setBoards={setBirthdays} editable={false} />,
     menu: <MenuPage menus={menus} setMenus={setMenus} editable={false} />,
     calculators: <CalculatorsPage />,
-    apex: hasLeaderAccess(user) ? <ApexPage /> : <Dashboard user={user} vacations={vacations} birthdays={birthdays} menus={menus} setActivePage={guardedSetPage} />,
-    scale: hasLeaderAccess(user) ? <ScaleGeneratorPage /> : <Dashboard user={user} vacations={vacations} birthdays={birthdays} menus={menus} setActivePage={guardedSetPage} />,
+    apex: hasLeaderAccess(user) ? <ApexPage /> : dashboard,
+    scale: hasLeaderAccess(user) ? <ScaleGeneratorPage /> : dashboard,
     "admin-vacations": hasAdminAccess(user) ? <VacationPage boards={vacations} setBoards={setVacations} editable /> : null,
     "admin-birthdays": hasAdminAccess(user) ? <BirthdayPage boards={birthdays} setBoards={setBirthdays} editable /> : null,
     "admin-menu": hasAdminAccess(user) ? <MenuPage menus={menus} setMenus={setMenus} editable /> : null,
@@ -2101,9 +2123,16 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
       setActivePage={guardedSetPage}
       syncStatus={syncStatus}
       onLogout={() => {
+        if (unsaved && !window.confirm("Sair e descartar as alterações não salvas nas anotações?")) return;
         if (syncStatus.mode !== "connecting") void signOutFirebaseUser().catch(() => window.alert("Não foi possível sair. Tente novamente."));
       }}
     >
+      {unsaved && (activePage !== "cartazista" || tab !== "notes") && (
+        <div className="notice pending-note">
+          <span>Anotação pendente de salvamento.</span>
+          <button type="button" className="ghost-button" onClick={() => openTab("notes")}>Revisar anotação</button>
+        </div>
+      )}
       {pages[activePage]}
     </PortalShell>
   );

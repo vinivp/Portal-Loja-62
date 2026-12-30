@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { editStillCurrent, profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
-import { blankDraft, draftKey, addOrEdit, maskCurrency, orderConditions, parseDraft } from "../src/poster.ts";
+import { blankDraft, draftKey, addOrEdit, hasPendingOrder, maskCurrency, pastedPrice, orderConditions, parseDraft } from "../src/poster.ts";
 import { parseMenuPdfLayouts, buildPdfTextLayouts } from "../src/menuPdf.ts";
 
 const day = (d, source = "pdf", ...items) => ({
@@ -139,4 +139,25 @@ test("o formulário detecta se outra pessoa alterou ou removeu o registro aberto
   assert.equal(editStillCurrent(original, [other, structuredClone(original)]), true);
   assert.equal(editStillCurrent(original, [other]), false);
   assert.equal(editStillCurrent(original, [{ ...original, items: ["Salada"] }]), false);
+});
+
+test("colar preços em reais preserva as casas decimais e rejeita entradas ambíguas", () => {
+  for (const [given, expected] of [
+    ["R$ 12,9", "12,90"], ["12", "12,00"], ["15.50", "15,50"], ["1.500", "1.500,00"],
+    ["R$ 1.234,56", "1.234,56"], [" 0,05 ", "0,05"],
+  ]) assert.equal(pastedPrice(given), expected);
+  for (const invalid of ["", "-2,00", "3x 2,99", "1,234", "1.2.3", "2,99 e 5", "1234567890", "1.234.567.890,00"])
+    assert.equal(pastedPrice(invalid), null);
+});
+
+test("um item parcial ou em edição impede exportação incompleta", () => {
+  const d = blankDraft();
+  Object.assign(d.form, { size: "A3", offer: true });
+  assert.equal(hasPendingOrder(d), false);
+  for (const field of ["price", "dePrice", "savePrice", "cardPrice", "packRule", "code"])
+    assert.equal(hasPendingOrder({ ...d, form: { ...d.form, [field]: "1" } }), true);
+  assert.equal(hasPendingOrder({ ...d, editing: "item" }), true);
+  const complete = addOrEdit({ ...d, form: { ...d.form, price: "5,00", code: "002" } }, "item");
+  assert.equal(hasPendingOrder(complete), false);
+  assert.throws(() => parseDraft(JSON.stringify({ ...complete, orders: [...complete.orders, ...complete.orders] })));
 });

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import { FileText, Plus, Trash2, Pencil, Save } from "lucide-react";
-import { addOrEdit, blankDraft, draftKey, emptyOrder, maskCurrency, orderConditions, parseDraft, sizes, type Draft } from "./poster";
+import { addOrEdit, blankDraft, draftKey, emptyOrder, hasPendingOrder, maskCurrency, pastedPrice, orderConditions, parseDraft, sizes, type Draft } from "./poster";
 
 function restore(key: string) {
   try {
@@ -21,6 +21,8 @@ export function PosterOrderTool({ uid }: { uid: string }) {
   const [pdfError, setPdfError] = useState("");
   const [generating, setGenerating] = useState(false);
   const { form, orders, editing } = draft;
+  const pending = hasPendingOrder(draft);
+  const [priceError, setPriceError] = useState("");
 
   useEffect(() => {
     const changed = (e: StorageEvent) => {
@@ -32,6 +34,8 @@ export function PosterOrderTool({ uid }: { uid: string }) {
 
   function update(next: Draft, override = false) {
     setDraft(next);
+    setPriceError("");
+    setPdfError("");
     try {
       if (!override && (blocked || localStorage.getItem(key) !== lastStored.current)) {
         setBlocked(true);
@@ -46,6 +50,16 @@ export function PosterOrderTool({ uid }: { uid: string }) {
 
   function setForm(next: Draft["form"]) {
     update({ ...draft, form: next });
+  }
+
+  function pastePrice(event: ClipboardEvent<HTMLInputElement>, field: "price" | "dePrice" | "savePrice" | "cardPrice") {
+    event.preventDefault();
+    const text = pastedPrice(event.clipboardData.getData("text"));
+    if (text === null) {
+      setPriceError("Valor não colado. Use um único preço, como R$ 12,90.");
+      return;
+    }
+    setForm({ ...form, [field]: text });
   }
 
   function addOrder(event: FormEvent) {
@@ -93,6 +107,7 @@ export function PosterOrderTool({ uid }: { uid: string }) {
             <input
               inputMode="decimal"
               value={form.price}
+              onPaste={event => pastePrice(event, "price")}
               onChange={(event) => setForm({ ...form, price: maskCurrency(event.target.value) })}
               placeholder="0,00"
               required
@@ -115,26 +130,33 @@ export function PosterOrderTool({ uid }: { uid: string }) {
           </label>
           <label>
             Preço DE
-            <input value={form.dePrice} onChange={(event) => setForm({ ...form, dePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
+            <input inputMode="decimal" onPaste={event => pastePrice(event, "dePrice")} value={form.dePrice} onChange={(event) => setForm({ ...form, dePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
           </label>
           <label>
             Saveganhe
-            <input value={form.savePrice} onChange={(event) => setForm({ ...form, savePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
+            <input inputMode="decimal" onPaste={event => pastePrice(event, "savePrice")} value={form.savePrice} onChange={(event) => setForm({ ...form, savePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
           </label>
           <label>
             Cartão
-            <input value={form.cardPrice} onChange={(event) => setForm({ ...form, cardPrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
+            <input inputMode="decimal" onPaste={event => pastePrice(event, "cardPrice")} value={form.cardPrice} onChange={(event) => setForm({ ...form, cardPrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
           </label>
           <label>
             Regra Pack
             <input maxLength={300} value={form.packRule} onChange={(event) => setForm({ ...form, packRule: event.target.value })} placeholder="Ex: Leve 3, pague 2" />
           </label>
         </div>
+        {priceError && <div className="form-error" role="alert">{priceError}</div>}
+        {form.price === "0,00" && <div className="form-error" role="alert">O preço cheio deve ser maior que zero.</div>}
         <div className="form-actions">
           <button className="primary-button" type="submit" disabled={!form.code || !form.price || form.price === "0,00"}>
             {editing ? <><Save size={17} /> Salvar alteração</> : <><Plus size={17} /> Adicionar à lista</>}
           </button>
-          {editing && <button className="ghost-button" type="button" onClick={() => update({ ...draft, editing: null, form: emptyOrder })}>Cancelar</button>}
+          {pending && <button className="ghost-button" type="button" onClick={() => {
+            if (window.confirm("Descartar as alterações nos campos deste item? A lista será mantida.")) {
+              update({ ...draft, editing: null, form: { ...emptyOrder, size: form.size } });
+              codeInput.current?.focus();
+            }
+          }}>{editing ? "Cancelar edição" : "Limpar campos"}</button>}
         </div>
       </form>
 
@@ -143,17 +165,20 @@ export function PosterOrderTool({ uid }: { uid: string }) {
           <div>
             <span>Pedido de Cartaz</span>
             <h2>Itens para o CPD</h2>
-            <p>{orders.length} item(ns) preparado(s).</p>
+            <p role="status">{orders.length === 1 ? "1 item na lista" : orders.length + " itens na lista"}</p>
           </div>
           <div className="form-actions">
             <button className="ghost-button" type="button" disabled={!orders.length || generating} onClick={() => {
               if (window.confirm("Limpar os itens e começar outro pedido? Os PDFs já baixados serão mantidos.")) update(blankDraft());
             }}>Novo pedido</button>
-            <button className="primary-button" type="button" onClick={download} disabled={!orders.length || generating || !!editing}>
+            <button className="primary-button" type="button" onClick={download} disabled={!orders.length || generating || pending}>
               <FileText size={17} /> {generating ? "Gerando…" : "Gerar PDF"}
             </button>
           </div>
         </div>
+        {pending && !!orders.length && <div className="notice order-pending" role="status">
+          {editing ? "Salve ou cancele a edição antes de gerar o PDF." : "Adicione o item à lista ou limpe os campos antes de gerar o PDF."}
+        </div>}
         {pdfError && <div role="alert" className="form-error">{pdfError}</div>}
         <div className="table-wrap">
           <table>
@@ -177,7 +202,7 @@ export function PosterOrderTool({ uid }: { uid: string }) {
                     <div className="icon-actions">
                       <button type="button" title="Editar" aria-label={"Editar item " + order.code} onClick={() => {
                         const { id, ...fields } = order;
-                        if ((form.code || form.price) && !window.confirm("Substituir os campos em edição pelo item escolhido?")) return;
+                        if (pending && !window.confirm("Substituir os campos em edição pelo item escolhido?")) return;
                         update({ ...draft, editing: id, form: fields });
                         codeInput.current?.focus();
                       }}><Pencil size={15} /></button>

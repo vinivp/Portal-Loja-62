@@ -562,7 +562,7 @@
 }
 
 .stat-card strong,
-.stat-card span {
+.stat-card > div span {
   display: block;
 }
 
@@ -573,7 +573,7 @@
   word-break: break-word;
 }
 
-.stat-card span {
+.stat-card > div span {
   color: #657184;
   font-size: 13px;
 }
@@ -1464,3 +1464,64 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   .cartazista-workspace .month-board-header { align-items: stretch; flex-direction: column; }
   .cartazista-workspace .form-actions > button { flex: 1 1 auto; }
 }
+
+.order-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 24px;
+  background: #0d3154;
+  border-radius: 10px;
+  color: #fff;
+}
+.order-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  background: #ffffff17;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+}
+.order-shortcut h2 { margin: 0; font-size: 22px; line-height: 1.25; }
+.order-shortcut p { color: #dae5f2; margin: 5px 0 0; font-size: 14px; line-height: 1.45; }
+.order-shortcut button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-height: 44px;
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  color: #09213d;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.order-shortcut button:hover { background: #e4effa; }
+.order-shortcut button:focus-visible { outline-color: #fff; }
+.stat-icon { flex-shrink: 0; }
+.day-offset {
+  display: block;
+  font-weight: 700;
+  color: #244e76;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.pending-note { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+@media (max-width: 960px) {
+  .order-shortcut-icon { display: none; }
+}
+@media (max-width: 560px) {
+  .order-shortcut { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px; }
+  .order-shortcut button { margin: 0; width: 100%; }
+  .order-shortcut h2 { font-size: 20px; }
+  .cartazista-tabs button { padding: 6px 3px; font-size: 12px; overflow-wrap: anywhere; }
+  .portal-section { gap: 16px; }
+}
+.order-pending { margin: 12px 14px; }

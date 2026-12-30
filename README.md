@@ -5,8 +5,9 @@ Aplicação interna da Loja 62 em React, TypeScript, Vite e Firebase. Reúne ped
 ## Uso diário
 
 - Entre com a conta institucional autorizada. Os botões de perfil preenchem apenas o e-mail. Ao terminar em um computador compartilhado, use **Sair**.
-- Em **Pedido de Cartaz**, inclua os códigos redutores e preços, edite a lista e gere o PDF para o CPD. O rascunho fica nesse navegador, separado pelo identificador da conta. Ele permanece depois de sair. Use **Novo pedido** para limpar a lista quando terminar. Evite dados pessoais nesse rascunho.
-- **Anotações** são sincronizadas por conta. Pessoas que usam o mesmo login veem o mesmo texto.
+- Na página inicial, **Abrir pedido** leva diretamente à lista do CPD. Em **Pedido de Cartaz**, inclua os códigos redutores e preços, edite a lista e gere o PDF para o CPD. O rascunho fica nesse navegador, separado pelo identificador da conta. Ele permanece depois de sair. Use **Novo pedido** para limpar a lista quando terminar. Evite dados pessoais nesse rascunho. Ao digitar, informe os centavos, por exemplo 1250 para R$ 12,50. Ao colar, use o valor em reais, como R$ 12,50. Termine ou limpe o item em edição para gerar o PDF.
+- **Anotações** são sincronizadas por conta. Pessoas que usam o mesmo login veem o mesmo texto. O rascunho permanece em memória durante a navegação nesta aba até salvar ou sair da conta.
+- O painel calcula as férias de hoje pelas datas da loja, no fuso de São Paulo, descartando registros já marcados como retornados. A calculadora indica quando o horário pertence ao dia seguinte e mantém os valores ao alternar entre jornadas.
 - Em **Admin Cardápio**, revise o mês e os itens reconhecidos antes de confirmar. A importação preserva datas ausentes, dias editados à mão e registros com mais itens. O limite é de nove itens importados por dia. Um PDF de vários meses usa o mês com mais datas reconhecidas.
 - Ao aparecer **Não salvo**, confira os registros e a conexão antes de tentar novamente.
 
