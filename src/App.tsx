@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   AlertTriangle,
@@ -32,33 +32,17 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import {
-  isFirebaseAuthEnabled,
-  isFirebaseConfigured,
-  savePortalState,
-  savePortalStatePatch,
-  signInFirebaseUser,
-  signOutFirebaseUser,
-  subscribeFirebaseAuth,
-  subscribePortalState,
-} from "./firebase";
-import {
-  buildPdfTextLayouts,
-  formatMenuItemCase,
-  parseMenuPdfLayouts,
-  PDF_MENU_ITEMS_PER_DAY,
-  type PdfTextItem,
-} from "./menuPdf";
+import { isFirebaseAuthEnabled, signInFirebaseUser, signOutFirebaseUser, subscribeFirebaseAuth } from "./firebase";
+import { mergeDays, profileFor, profiles } from "./portal";
+import type {
+  BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
+} from "./portal";
+import { usePortal, type StateUpdate, type SyncStatus } from "./usePortal";
+import { PosterOrderTool } from "./PosterOrderTool";
+import { readMenuPdf } from "./readMenuPdf";
+import { formatMenuItemCase, PDF_MENU_ITEMS_PER_DAY, type ParsedPdfMenu } from "./menuPdf";
 import "./App.css";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
-
-type Permission = "Admin" | "Lider" | "Usuário";
-type RoleName = "Desenvolvedor" | "Gerência" | "Lider" | "Colaborador";
 type PageKey =
   | "dashboard"
   | "cartazista"
@@ -118,80 +102,6 @@ const cartazistaExternalTools = [
 
 const generalSidebarExternalToolIds = ["apex", "dtfaceum", "portal-savegnago", "portal-colaborador"];
 
-type PortalUser = {
-  id: string;
-  name: string;
-  email: string;
-  password: string;
-  roleName: RoleName;
-  permission: Permission;
-  sector: string;
-  shift: "Manhã" | "Tarde" | "Noite";
-  loginEnabled: boolean;
-};
-
-type MonthlyBoard<T> = {
-  id: string;
-  year: number;
-  month: number;
-  title: string;
-  notes: string;
-  entries: T[];
-};
-
-type VacationEntry = {
-  id: string;
-  person: string;
-  sector: string;
-  startDate: string;
-  endDate: string;
-  returnDate: string;
-  status: "Programado" | "Em férias" | "Retornou";
-  notes: string;
-};
-
-type BirthdayEntry = {
-  id: string;
-  person: string;
-  sector: string;
-  birthday: string;
-  message: string;
-};
-
-type MenuDay = {
-  id: string;
-  date: string;
-  title: string;
-  items: string[];
-  notes: string;
-  source: "manual" | "pdf";
-};
-
-type MenuMonth = {
-  id: string;
-  year: number;
-  month: number;
-  title: string;
-  notes: string;
-  days: MenuDay[];
-};
-
-type PortalData = {
-  users: PortalUser[];
-  vacations: MonthlyBoard<VacationEntry>[];
-  birthdays: MonthlyBoard<BirthdayEntry>[];
-  menus: MenuMonth[];
-  cartazistaNotes: Record<string, string>;
-};
-
-type SyncStatus = {
-  mode: "local" | "connecting" | "firebase" | "error";
-  label: string;
-  detail: string;
-};
-
-type StateUpdate<T> = T | ((current: T) => T);
-
 type VacationForm = {
   person: string;
   sector: string;
@@ -216,18 +126,6 @@ type MenuDayForm = {
   notes: string;
 };
 
-type PosterOrder = {
-  id: string;
-  code: string;
-  price: string;
-  size: string;
-  offer: boolean;
-  dePrice: string;
-  savePrice: string;
-  cardPrice: string;
-  packRule: string;
-};
-
 const months = [
   "Janeiro",
   "Fevereiro",
@@ -242,210 +140,6 @@ const months = [
   "Novembro",
   "Dezembro",
 ];
-
-const initialUsers: PortalUser[] = [
-  {
-    id: "u-desenvolvedor",
-    name: "Desenvolvedor Loja 62",
-    email: "desenvolvedor@loja62.com",
-    password: "1234",
-    roleName: "Desenvolvedor",
-    permission: "Admin",
-    sector: "Desenvolvimento",
-    shift: "Manhã",
-    loginEnabled: true,
-  },
-  {
-    id: "u-gerente",
-    name: "Gerência Loja 62",
-    email: "gerente@loja62.com",
-    password: "1234",
-    roleName: "Gerência",
-    permission: "Admin",
-    sector: "Gestão",
-    shift: "Manhã",
-    loginEnabled: true,
-  },
-  {
-    id: "u-lider",
-    name: "Líder Operacional",
-    email: "lider@loja62.com",
-    password: "1234",
-    roleName: "Lider",
-    permission: "Lider",
-    sector: "Operação",
-    shift: "Tarde",
-    loginEnabled: true,
-  },
-  {
-    id: "u-colaborador",
-    name: "Colaborador Loja 62",
-    email: "colaborador@loja62.com",
-    password: "1234",
-    roleName: "Colaborador",
-    permission: "Usuário",
-    sector: "Mercearia",
-    shift: "Tarde",
-    loginEnabled: true,
-  },
-  {
-    id: "u-caixa",
-    name: "Ana Paula",
-    email: "ana.paula@loja62.com",
-    password: "1234",
-    roleName: "Colaborador",
-    permission: "Usuário",
-    sector: "Caixa",
-    shift: "Manhã",
-    loginEnabled: false,
-  },
-  {
-    id: "u-padaria",
-    name: "Bruno Souza",
-    email: "bruno.souza@loja62.com",
-    password: "1234",
-    roleName: "Colaborador",
-    permission: "Usuário",
-    sector: "Padaria",
-    shift: "Noite",
-    loginEnabled: false,
-  },
-  {
-    id: "u-flv",
-    name: "Carla Mendes",
-    email: "carla.mendes@loja62.com",
-    password: "1234",
-    roleName: "Colaborador",
-    permission: "Usuário",
-    sector: "FLV",
-    shift: "Manhã",
-    loginEnabled: false,
-  },
-  {
-    id: "u-aougue",
-    name: "Diego Lima",
-    email: "diego.lima@loja62.com",
-    password: "1234",
-    roleName: "Colaborador",
-    permission: "Usuário",
-    sector: "Açougue",
-    shift: "Tarde",
-    loginEnabled: false,
-  },
-];
-
-const initialVacations: MonthlyBoard<VacationEntry>[] = [
-  {
-    id: "vac-2026-06",
-    year: 2026,
-    month: 5,
-    title: "Férias de Junho",
-    notes: "Acompanhar retornos no primeiro dia útil.",
-    entries: [
-      {
-        id: "vac-1",
-        person: "Ana Paula",
-        sector: "Caixa",
-        startDate: "2026-06-03",
-        endDate: "2026-06-17",
-        returnDate: "2026-06-18",
-        status: "Em férias",
-        notes: "Cobertura pelo turno da manhã.",
-      },
-      {
-        id: "vac-2",
-        person: "Diego Lima",
-        sector: "Açougue",
-        startDate: "2026-06-20",
-        endDate: "2026-07-04",
-        returnDate: "2026-07-05",
-        status: "Programado",
-        notes: "Revezar apoio do setor de frios.",
-      },
-    ],
-  },
-  {
-    id: "vac-2026-07",
-    year: 2026,
-    month: 6,
-    title: "Férias de Julho",
-    notes: "Planejamento inicial sujeito a troca.",
-    entries: [
-      {
-        id: "vac-3",
-        person: "Bruno Souza",
-        sector: "Padaria",
-        startDate: "2026-07-08",
-        endDate: "2026-07-22",
-        returnDate: "2026-07-23",
-        status: "Programado",
-        notes: "Treinar cobertura antes da saída.",
-      },
-    ],
-  },
-];
-
-const initialBirthdays: MonthlyBoard<BirthdayEntry>[] = [
-  {
-    id: "birth-2026-06",
-    year: 2026,
-    month: 5,
-    title: "Aniversariantes de Junho",
-    notes: "Enviar comunicado no mural.",
-    entries: [
-      {
-        id: "birth-1",
-        person: "Carla Mendes",
-        sector: "FLV",
-        birthday: "2026-06-12",
-        message: "Parabéns pelo dia!",
-      },
-      {
-        id: "birth-2",
-        person: "Líder Operacional",
-        sector: "Operação",
-        birthday: "2026-06-26",
-        message: "Celebrar no café da tarde.",
-      },
-    ],
-  },
-];
-
-const initialMenus: MenuMonth[] = [
-  {
-    id: "menu-2026-06",
-    year: 2026,
-    month: 5,
-    title: "Cardápio Junho",
-    notes: "Cardápio base para demonstração.",
-    days: [
-      {
-        id: "menu-day-1",
-        date: "2026-06-15",
-        title: "Segunda-feira",
-        items: ["Arroz e feijão", "Frango assado", "Salada de alface", "Suco de laranja"],
-        notes: "Opção leve disponível.",
-        source: "manual",
-      },
-      {
-        id: "menu-day-2",
-        date: "2026-06-16",
-        title: "Terça-feira",
-        items: ["Macarrão alho e óleo", "Carne de panela", "Legumes refogados"],
-        notes: "",
-        source: "manual",
-      },
-    ],
-  },
-];
-
-const initialPortalData: PortalData = {
-  users: initialUsers,
-  vacations: initialVacations,
-  birthdays: initialBirthdays,
-  menus: initialMenus,
-  cartazistaNotes: {},
-};
 
 const emptyVacationForm: VacationForm = {
   person: "",
@@ -494,259 +188,6 @@ function fromMinutes(minutes: number) {
   return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
 }
 
-function usePersistentState<T>(key: string, initialValue: T) {
-  const [state, setState] = useState<T>(() => {
-    try {
-      const saved = localStorage.getItem(key);
-      return saved ? (JSON.parse(saved) as T) : initialValue;
-    } catch {
-      return initialValue;
-    }
-  });
-
-  const setPersistentState = (value: T | ((current: T) => T)) => {
-    setState((current) => {
-      const next = typeof value === "function" ? (value as (current: T) => T)(current) : value;
-      localStorage.setItem(key, JSON.stringify(next));
-      return next;
-    });
-  };
-
-  return [state, setPersistentState] as const;
-}
-
-const PORTAL_DATA_KEY = "portal-loja62-data";
-
-function readJson<T>(key: string, fallback: T): T {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? (JSON.parse(saved) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-const generalLoginEmails = new Set(
-  initialUsers.filter((user) => user.loginEnabled).map((user) => user.email),
-);
-
-function normalizePortalUsers(users: PortalUser[] | undefined) {
-  const source = users ?? [];
-  const loginUsers = initialUsers
-    .filter((user) => user.loginEnabled)
-    .map((template) => {
-      const current = source.find((user) => user.email === template.email);
-      return { ...current, ...template, loginEnabled: true };
-    });
-  const operationalUsers = source
-    .filter(
-      (user) =>
-        !generalLoginEmails.has(user.email) &&
-        user.email !== "rh@loja62.com",
-    )
-    .map((user) => ({
-      ...user,
-      roleName: user.roleName === ("RH" as RoleName) ? "Colaborador" : user.roleName,
-      loginEnabled: false,
-    }));
-
-  return [...loginUsers, ...operationalUsers];
-}
-
-function normalizePortalData(data: Partial<PortalData> | null | undefined): PortalData {
-  return {
-    users: normalizePortalUsers(data?.users?.length ? data.users : initialPortalData.users),
-    vacations: data?.vacations ?? initialPortalData.vacations,
-    birthdays: data?.birthdays ?? initialPortalData.birthdays,
-    menus: data?.menus ?? initialPortalData.menus,
-    cartazistaNotes: data?.cartazistaNotes ?? initialPortalData.cartazistaNotes,
-  };
-}
-
-function stableStringify(value: unknown) {
-  return JSON.stringify(value, (_key, item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
-
-    return Object.keys(item as Record<string, unknown>)
-      .sort()
-      .reduce<Record<string, unknown>>((sorted, key) => {
-        sorted[key] = (item as Record<string, unknown>)[key];
-        return sorted;
-      }, {});
-  });
-}
-
-function readLocalPortalData(): PortalData {
-  const savedData = readJson<PortalData | null>(PORTAL_DATA_KEY, null);
-  if (savedData) return normalizePortalData(savedData);
-
-  return normalizePortalData({
-    users: readJson("portal-loja62-users", initialUsers),
-    vacations: readJson("portal-loja62-vacations", initialVacations),
-    birthdays: readJson("portal-loja62-birthdays", initialBirthdays),
-    menus: readJson("portal-loja62-menus", initialMenus),
-  });
-}
-
-function persistLocalPortalData(data: PortalData) {
-  localStorage.setItem(PORTAL_DATA_KEY, JSON.stringify(data));
-}
-
-function usePortalData(firebaseSessionKey: string | null) {
-  const activeSessionKey = isFirebaseAuthEnabled ? firebaseSessionKey : "local";
-  const canUseFirebase = !isFirebaseAuthEnabled || Boolean(firebaseSessionKey);
-  const [data, setData] = useState<PortalData>(() => readLocalPortalData());
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
-    isFirebaseConfigured
-      ? canUseFirebase
-        ? {
-          mode: "connecting",
-          label: "Conectando Firebase",
-          detail: "Tentando sincronizar com Firestore.",
-        }
-        : {
-            mode: "connecting",
-            label: "Aguardando login",
-            detail: "Entre com um usuário do Firebase para sincronizar o Firestore.",
-          }
-      : {
-          mode: "local",
-          label: "Modo local",
-          detail: "Configure o Firebase para sincronizar entre dispositivos.",
-        },
-  );
-  const [syncedSessionKey, setSyncedSessionKey] = useState<string | null>(
-    isFirebaseConfigured ? null : activeSessionKey,
-  );
-  const [failedSessionKey, setFailedSessionKey] = useState<string | null>(null);
-  const latestDataRef = useRef(data);
-  const migrationAttemptedRef = useRef(false);
-
-  useEffect(() => {
-    latestDataRef.current = data;
-  }, [data]);
-
-  useEffect(() => {
-    if (!isFirebaseConfigured || !canUseFirebase) return undefined;
-    const subscriptionKey = activeSessionKey ?? "local";
-
-    return subscribePortalState<PortalData>(
-      (remoteData) => {
-        if (remoteData) {
-          const normalized = normalizePortalData(remoteData);
-          persistLocalPortalData(normalized);
-          setData(normalized);
-          if (
-            !migrationAttemptedRef.current &&
-            stableStringify(normalized) !== stableStringify(remoteData)
-          ) {
-            migrationAttemptedRef.current = true;
-            savePortalState(normalized).catch(() => undefined);
-          }
-          setSyncStatus({
-            mode: "firebase",
-            label: "Firebase conectado",
-            detail: "Dados sincronizados com Firestore.",
-          });
-          setSyncedSessionKey(subscriptionKey);
-          setFailedSessionKey(null);
-          return;
-        }
-
-        savePortalState(latestDataRef.current)
-          .then(() => {
-            setSyncedSessionKey(subscriptionKey);
-            setFailedSessionKey(null);
-            setSyncStatus({
-              mode: "firebase",
-              label: "Firebase conectado",
-              detail: "Documento inicial criado no Firestore.",
-            });
-          })
-          .catch((error) => {
-            setFailedSessionKey(subscriptionKey);
-            setSyncStatus({
-              mode: "error",
-              label: "Erro no Firebase",
-              detail: error.message,
-            });
-          });
-      },
-      (error) => {
-        setFailedSessionKey(subscriptionKey);
-        setSyncStatus({
-          mode: "error",
-          label: "Erro no Firebase",
-          detail: error.message,
-        });
-      },
-    );
-  }, [activeSessionKey, canUseFirebase]);
-
-  const setPortalData = (value: PortalData | ((current: PortalData) => PortalData)) => {
-    setData((current) => {
-      const next = typeof value === "function" ? (value as (current: PortalData) => PortalData)(current) : value;
-      persistLocalPortalData(next);
-      latestDataRef.current = next;
-
-      if (isFirebaseConfigured && canUseFirebase) {
-        // Save only changed sections so an older tab cannot replace unrelated data.
-        const changedState: Partial<PortalData> = {};
-        if (next.users !== current.users) changedState.users = next.users;
-        if (next.vacations !== current.vacations) changedState.vacations = next.vacations;
-        if (next.birthdays !== current.birthdays) changedState.birthdays = next.birthdays;
-        if (next.menus !== current.menus) changedState.menus = next.menus;
-        if (next.cartazistaNotes !== current.cartazistaNotes) {
-          changedState.cartazistaNotes = next.cartazistaNotes;
-        }
-
-        if (Object.keys(changedState).length > 0) {
-          savePortalStatePatch<PortalData>(changedState).catch((error) =>
-            setSyncStatus({
-              mode: "error",
-              label: "Erro ao salvar",
-              detail: error.message,
-            }),
-          );
-        }
-      }
-
-      return next;
-    });
-  };
-
-  const remoteReady =
-    !isFirebaseConfigured ||
-    (activeSessionKey !== null && syncedSessionKey === activeSessionKey);
-  const syncError =
-    activeSessionKey !== null && failedSessionKey === activeSessionKey
-      ? syncStatus.detail
-      : "";
-
-  return { data, setPortalData, syncStatus, remoteReady, syncError };
-}
-
-function resolveStateUpdate<T>(value: StateUpdate<T>, current: T) {
-  return typeof value === "function" ? (value as (current: T) => T)(current) : value;
-}
-
-function useFirebaseSession() {
-  const [email, setEmail] = useState<string | null>(null);
-  const [ready, setReady] = useState(!isFirebaseAuthEnabled);
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    if (!isFirebaseAuthEnabled) return undefined;
-    return subscribeFirebaseAuth((firebaseUser) => {
-      setEmail(firebaseUser?.email?.toLowerCase() ?? null);
-      setRevision((current) => current + 1);
-      setReady(true);
-    });
-  }, []);
-
-  return { email, ready, revision };
-}
-
 function sortBoards<T>(boards: MonthlyBoard<T>[]) {
   return [...boards].sort((a, b) => b.year - a.year || b.month - a.month);
 }
@@ -767,10 +208,6 @@ function fieldLabel(permission: Permission) {
 
 function getCurrentYear() {
   return new Date().getFullYear();
-}
-
-function isGeneratedPdfMenuDay(day: MenuDay) {
-  return day.source === "pdf" || day.id.startsWith("pdf-menu-");
 }
 
 function getLatestMenuMonthWithDays(menus: MenuMonth[]) {
@@ -841,6 +278,7 @@ function PortalSyncScreen({ error }: { error: string }) {
             <RotateCcw size={17} /> Tentar novamente
           </button>
         )}
+        {error && <button type="button" className="ghost-button" onClick={() => void signOutFirebaseUser()}>Voltar ao login</button>}
       </div>
     </main>
   );
@@ -860,20 +298,6 @@ function getLoginErrorMessage(loginError: unknown) {
       ? String((loginError as { code?: unknown }).code)
       : "";
   const message = loginError instanceof Error ? loginError.message : "";
-
-  if (
-    code === "auth/invalid-credential" ||
-    code === "auth/wrong-password" ||
-    message.includes("auth/invalid-credential") ||
-    message.includes("auth/wrong-password")
-  ) {
-    return "Senha incorreta. Confira o e-mail e a senha e tente novamente.";
-  }
-
-  if (code === "auth/user-not-found" || message.includes("auth/user-not-found")) {
-    return "E-mail não encontrado no Firebase. Confira o perfil selecionado.";
-  }
-
   if (code === "auth/too-many-requests" || message.includes("auth/too-many-requests")) {
     return "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
   }
@@ -889,41 +313,23 @@ function getLoginErrorMessage(loginError: unknown) {
   return fallback;
 }
 
-function LoginScreen({
-  users,
-  onLogin,
-  firebaseAuthEnabled,
-}: {
-  users: PortalUser[];
-  onLogin: (credentials: { email: string; password: string; user: PortalUser }) => Promise<void> | void;
-  firebaseAuthEnabled: boolean;
-}) {
-  const [email, setEmail] = useState("gerente@loja62.com");
-  const [password, setPassword] = useState(firebaseAuthEnabled ? "" : "1234");
+function LoginScreen() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const loginUsers = users.filter((user) => user.loginEnabled);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const normalizedEmail = email.trim().toLowerCase();
-    const found = loginUsers.find((user) => user.email.toLowerCase() === normalizedEmail);
-    if (!found) {
-      setError("E-mail não cadastrado nas permissões do portal.");
-      return;
-    }
-    if (!firebaseAuthEnabled && found.password !== password) {
-      setError("Usuário ou senha inválidos. Use uma conta cadastrada no portal.");
-      return;
-    }
-
+    if (!isFirebaseAuthEnabled || isSubmitting) return;
     setIsSubmitting(true);
+    setError("");
     try {
-      setError("");
-      await onLogin({ email: normalizedEmail, password, user: found });
-    } catch (loginError) {
-      setError(getLoginErrorMessage(loginError));
+      await signInFirebaseUser(email.trim().toLowerCase(), password);
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
     } finally {
+      setPassword("");
       setIsSubmitting(false);
     }
   }
@@ -934,7 +340,7 @@ function LoginScreen({
         <img src="/imagem/LogoApp.png" alt="Portal Loja 62" />
         <div>
           <h1>Portal Loja 62</h1>
-          <p>Férias, aniversariantes, cardápio, calculadoras, líderes e admin em um só lugar.</p>
+          <p>Cartazes, cardápio, férias e aniversários da equipe.</p>
         </div>
       </div>
       <form className="login-panel" onSubmit={submit}>
@@ -943,29 +349,33 @@ function LoginScreen({
         </span>
         <h2>Entrar</h2>
         <label>
-          Email
-          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" />
+          E-mail
+          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" name="email" autoComplete="username" required />
         </label>
         <label>
           Senha
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" />
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" name="password" autoComplete="current-password" required />
         </label>
-        {error && <div className="form-error">{error}</div>}
+        {!isFirebaseAuthEnabled && <div className="form-error" role="alert">Autenticação indisponível neste ambiente.</div>}
+        {error && <div role="alert" className="form-error">{error}</div>}
         <button className="primary-button" type="submit">
           <ShieldCheck size={18} /> {isSubmitting ? "Validando..." : "Acessar portal"}
         </button>
         <div className="quick-users">
           <span>Perfis de acesso</span>
-          {loginUsers.map((user) => (
+          {profiles.map((user) => (
             <button
               key={user.id}
+              aria-pressed={user.email === email}
+              disabled={isSubmitting}
               type="button"
               onClick={() => {
                 setEmail(user.email);
-                setPassword(firebaseAuthEnabled ? "" : user.password);
+                setPassword("");
+                setError("");
               }}
             >
-              {user.roleName}
+              {user.roleName === "Lider" ? "Líder" : user.roleName}
             </button>
           ))}
         </div>
@@ -1172,7 +582,9 @@ function PortalShell({
           </div>
         </header>
         <main className="content">
-          {children}
+          {syncStatus.mode === "error" && <div role="alert" className="form-error save-alert">{syncStatus.label} · {syncStatus.detail}</div>}
+          {syncStatus.mode === "connecting" && <div role="status" className="notice save-alert">Salvando alterações…</div>}
+          <div className="portal-section" inert={syncStatus.mode === "connecting"}>{children}</div>
           <PortalSignature />
         </main>
       </div>
@@ -1230,7 +642,7 @@ function Dashboard({
       page: "scale",
       icon: <ClipboardList />,
       title: "Escala 5x2",
-      text: "Gere uma escala mensal com mínimos por período.",
+      text: "Gerador em desenvolvimento.",
       permission: "Lider",
     },
   ];
@@ -1305,7 +717,7 @@ function VacationPage({
   editable,
 }: {
   boards: MonthlyBoard<VacationEntry>[];
-  setBoards: (value: MonthlyBoard<VacationEntry>[] | ((current: MonthlyBoard<VacationEntry>[]) => MonthlyBoard<VacationEntry>[])) => void;
+  setBoards: (value: MonthlyBoard<VacationEntry>[] | ((current: MonthlyBoard<VacationEntry>[]) => MonthlyBoard<VacationEntry>[])) => Promise<boolean>;
   editable: boolean;
 }) {
   const [year, setYear] = useState(getCurrentYear());
@@ -1319,32 +731,33 @@ function VacationPage({
   const filteredBoards = sortBoards(boards).filter((board) => board.year === year && (month === "all" || board.month === month));
   const selectedBoard = boards.find((board) => board.id === selectedBoardId) ?? boards[0];
 
-  function saveBoard(event: FormEvent) {
+  async function saveBoard(event: FormEvent) {
     event.preventDefault();
     const title = boardForm.title.trim() || `${months[boardForm.month]} ${boardForm.year}`;
     if (editingBoardId) {
-      setBoards((current) =>
+      if (!await setBoards((current) =>
         current.map((board) =>
           board.id === editingBoardId
             ? { ...board, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes }
             : board,
         ),
-      );
+      )) return;
       setEditingBoardId(null);
     } else {
       const id = makeId("vac-board");
-      setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }]);
+      if (!await setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }])) return;
       setSelectedBoardId(id);
     }
     setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
-  function deleteBoard(id: string) {
-    setBoards((current) => current.filter((board) => board.id !== id));
+  async function deleteBoard(id: string) {
+    if (!window.confirm("Excluir este mês e todos os registros de férias?")) return;
+    if (!await setBoards((current) => current.filter((board) => board.id !== id))) return;
     if (selectedBoardId === id) setSelectedBoardId("");
   }
 
-  function saveVacationEntry(event: FormEvent) {
+  async function saveVacationEntry(event: FormEvent) {
     event.preventDefault();
     if (!selectedBoard) return;
     const payload: VacationEntry = {
@@ -1355,7 +768,7 @@ function VacationPage({
       notes: vacationForm.notes.trim(),
     };
     if (!payload.person || !payload.startDate || !payload.endDate || !payload.returnDate) return;
-    setBoards((current) =>
+    if (!await setBoards((current) =>
       current.map((board) => {
         if (board.id !== selectedBoard.id) return board;
         const entries = editingEntryId
@@ -1363,7 +776,7 @@ function VacationPage({
           : [...board.entries, payload];
         return { ...board, entries };
       }),
-    );
+    )) return;
     setVacationForm(emptyVacationForm);
     setEditingEntryId(null);
   }
@@ -1383,7 +796,8 @@ function VacationPage({
   }
 
   function removeEntry(boardId: string, entryId: string) {
-    setBoards((current) =>
+    if (!window.confirm("Excluir este registro de férias?")) return;
+    void setBoards((current) =>
       current.map((board) => (board.id === boardId ? { ...board, entries: board.entries.filter((entry) => entry.id !== entryId) } : board)),
     );
   }
@@ -1594,7 +1008,7 @@ function BirthdayPage({
   editable,
 }: {
   boards: MonthlyBoard<BirthdayEntry>[];
-  setBoards: (value: MonthlyBoard<BirthdayEntry>[] | ((current: MonthlyBoard<BirthdayEntry>[]) => MonthlyBoard<BirthdayEntry>[])) => void;
+  setBoards: (value: MonthlyBoard<BirthdayEntry>[] | ((current: MonthlyBoard<BirthdayEntry>[]) => MonthlyBoard<BirthdayEntry>[])) => Promise<boolean>;
   editable: boolean;
 }) {
   const [year, setYear] = useState(getCurrentYear());
@@ -1608,25 +1022,25 @@ function BirthdayPage({
   const filteredBoards = sortBoards(boards).filter((board) => board.year === year && (month === "all" || board.month === month));
   const selectedBoard = boards.find((board) => board.id === selectedBoardId) ?? boards[0];
 
-  function saveBoard(event: FormEvent) {
+  async function saveBoard(event: FormEvent) {
     event.preventDefault();
     const title = boardForm.title.trim() || `Aniversariantes de ${months[boardForm.month]}`;
     if (editingBoardId) {
-      setBoards((current) =>
+      if (!await setBoards((current) =>
         current.map((board) =>
           board.id === editingBoardId ? { ...board, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes } : board,
         ),
-      );
+      )) return;
       setEditingBoardId(null);
     } else {
       const id = makeId("birth-board");
-      setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }]);
+      if (!await setBoards((current) => [...current, { id, year: boardForm.year, month: boardForm.month, title, notes: boardForm.notes, entries: [] }])) return;
       setSelectedBoardId(id);
     }
     setBoardForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
-  function saveBirthdayEntry(event: FormEvent) {
+  async function saveBirthdayEntry(event: FormEvent) {
     event.preventDefault();
     if (!selectedBoard) return;
     const payload: BirthdayEntry = {
@@ -1637,7 +1051,7 @@ function BirthdayPage({
       message: birthdayForm.message.trim(),
     };
     if (!payload.person || !payload.birthday) return;
-    setBoards((current) =>
+    if (!await setBoards((current) =>
       current.map((board) => {
         if (board.id !== selectedBoard.id) return board;
         const entries = editingEntryId
@@ -1645,7 +1059,7 @@ function BirthdayPage({
           : [...board.entries, payload];
         return { ...board, entries };
       }),
-    );
+    )) return;
     setBirthdayForm(emptyBirthdayForm);
     setEditingEntryId(null);
   }
@@ -1774,7 +1188,7 @@ function BirthdayPage({
                   >
                     <Pencil size={16} />
                   </button>
-                  <button type="button" onClick={() => setBoards((current) => current.filter((item) => item.id !== board.id))} title="Excluir box">
+                  <button type="button" onClick={() => window.confirm("Excluir este mês e todos os aniversários?") && void setBoards((current) => current.filter((item) => item.id !== board.id))} title="Excluir box">
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -1803,7 +1217,7 @@ function BirthdayPage({
                         <button
                           type="button"
                           onClick={() =>
-                            setBoards((current) =>
+                            window.confirm("Excluir este aniversário?") && void setBoards((current) =>
                               current.map((item) => (item.id === board.id ? { ...item, entries: item.entries.filter((row) => row.id !== entry.id) } : item)),
                             )
                           }
@@ -1830,7 +1244,7 @@ function MenuPage({
   editable,
 }: {
   menus: MenuMonth[];
-  setMenus: (value: MenuMonth[] | ((current: MenuMonth[]) => MenuMonth[])) => void;
+  setMenus: (value: MenuMonth[] | ((current: MenuMonth[]) => MenuMonth[])) => Promise<boolean>;
   editable: boolean;
 }) {
   const [year, setYear] = useState(getCurrentYear());
@@ -1839,16 +1253,26 @@ function MenuPage({
   const [selectedMonthId, setSelectedMonthId] = useState(menus[0]?.id ?? "");
   const [dayForm, setDayForm] = useState<MenuDayForm>(emptyMenuDayForm);
   const [editingDayId, setEditingDayId] = useState<string | null>(null);
+  const [pending, setPending] = useState<ParsedPdfMenu | null>(null);
+  const [reading, setReading] = useState(false);
   const [pdfStatus, setPdfStatus] = useState("");
   const [pdfText, setPdfText] = useState("");
 
   const filteredMenus = [...menus].sort((a, b) => b.year - a.year || b.month - a.month).filter((board) => board.year === year && (month === "all" || board.month === month));
   const selectedMenu = menus.find((board) => board.id === selectedMonthId) ?? menus[0];
 
-  function saveMonth(event: FormEvent) {
+  async function saveMonth(event: FormEvent) {
     event.preventDefault();
+    const actual = menus.find(m => m.year === monthForm.year && m.month === monthForm.month);
+    if (actual) {
+      setSelectedMonthId(actual.id);
+      setYear(actual.year);
+      setMonth(actual.month);
+      window.alert("Este mês já existe. Selecionei o cadastro atual.");
+      return;
+    }
     const id = makeId("menu-month");
-    setMenus((current) => [
+    if (!await setMenus((current) => [
       ...current,
       {
         id,
@@ -1858,14 +1282,22 @@ function MenuPage({
         notes: monthForm.notes,
         days: [],
       },
-    ]);
+    ])) return;
     setSelectedMonthId(id);
     setMonthForm({ year: getCurrentYear(), month: new Date().getMonth(), title: "", notes: "" });
   }
 
-  function saveDay(event: FormEvent) {
+  async function saveDay(event: FormEvent) {
     event.preventDefault();
     if (!selectedMenu || !dayForm.date) return;
+    if (!dayForm.date.startsWith(`${selectedMenu.year}-${String(selectedMenu.month + 1).padStart(2, "0")}-`)) {
+      window.alert("A data deve pertencer ao mês selecionado.");
+      return;
+    }
+    if (selectedMenu.days.some(day => day.id !== editingDayId && day.date === dayForm.date)) {
+      window.alert("Esta data já possui um cardápio. Edite o registro existente.");
+      return;
+    }
     const payload: MenuDay = {
       id: editingDayId ?? makeId("menu-day"),
       date: dayForm.date,
@@ -1877,105 +1309,58 @@ function MenuPage({
       notes: dayForm.notes.trim(),
       source: "manual",
     };
-    setMenus((current) =>
+    if (!await setMenus((current) =>
       current.map((board) => {
         if (board.id !== selectedMenu.id) return board;
         const days = editingDayId ? board.days.map((day) => (day.id === editingDayId ? payload : day)) : [...board.days, payload];
         return { ...board, days };
       }),
-    );
+    )) return;
     setDayForm(emptyMenuDayForm);
     setEditingDayId(null);
   }
 
   async function importPdf(file: File | undefined) {
-    if (!file) return;
-    setPdfStatus("Lendo PDF...");
+    if (!file || reading) return;
+    setReading(true);
+    setPending(null);
+    setPdfText("");
+    setPdfStatus("Lendo o PDF…");
     try {
-      const buffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
-      const layouts: string[][] = [[], [], []];
-      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-        const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        const textItems: PdfTextItem[] = content.items.flatMap((item) =>
-          "str" in item
-            ? [{ str: item.str, hasEOL: item.hasEOL, transform: [...item.transform] }]
-            : [],
-        );
-        const pageLayouts = buildPdfTextLayouts(textItems);
-        pageLayouts.forEach((pageLayout, index) => layouts[index].push(...pageLayout));
-      }
-
-      const fallbackYear = selectedMenu?.year ?? monthForm.year;
-      const fallbackMonth = selectedMenu?.month ?? monthForm.month;
-      const parsed = parseMenuPdfLayouts(layouts, fallbackYear, fallbackMonth);
-      setPdfText(parsed?.preview ?? layouts[0].join("\n").slice(0, 4000));
-      if (!parsed) {
-        setPdfStatus("PDF lido, mas não encontrei datas completas com itens de cardápio. Confira o texto extraído abaixo.");
-        return;
-      }
-
-      const existingTarget = menus.find(
-        (board) => board.year === parsed.year && board.month === parsed.month,
-      );
-      const targetMonthId = existingTarget?.id ?? makeId("menu-month");
-      const importedDays: MenuDay[] = parsed.days.map((day) => ({
-        id: makeId("pdf-menu"),
-        date: day.date,
-        title: day.title,
-        items: day.items.slice(0, PDF_MENU_ITEMS_PER_DAY),
-        notes: "Importado automaticamente de PDF. Revise antes de divulgar.",
-        source: "pdf",
-      }));
-
-      const manualDates = new Set(
-        (existingTarget?.days ?? [])
-          .filter((day) => !isGeneratedPdfMenuDay(day))
-          .map((day) => day.date),
-      );
-      const daysToImport = importedDays.filter((day) => !manualDates.has(day.date));
-
-      setMenus((current) =>
-        current.some((board) => board.id === targetMonthId)
-          ? current.map((board) => {
-              if (board.id !== targetMonthId) return board;
-              const preservedDays = board.days.filter((day) => !isGeneratedPdfMenuDay(day));
-              const preservedDates = new Set(preservedDays.map((day) => day.date));
-              return {
-                ...board,
-                days: [
-                  ...preservedDays,
-                  ...importedDays.filter((day) => !preservedDates.has(day.date)),
-                ].sort((a, b) => a.date.localeCompare(b.date)),
-              };
-            })
-          : [
-              ...current,
-              {
-                id: targetMonthId,
-                year: parsed.year,
-                month: parsed.month,
-                title: `Cardápio ${months[parsed.month]} ${parsed.year}`,
-                notes: "Mês criado automaticamente a partir de PDF.",
-                days: importedDays,
-              },
-            ],
-      );
-      setSelectedMonthId(targetMonthId);
-      setYear(parsed.year);
-      setMonth(parsed.month);
-      const skippedCount = importedDays.length - daysToImport.length;
-      const incompleteCount = importedDays.filter((day) => day.items.length < PDF_MENU_ITEMS_PER_DAY).length;
-      setPdfStatus(
-        `${daysToImport.length} dia(s) importado(s) para ${months[parsed.month]}/${parsed.year}.` +
-          (skippedCount > 0 ? ` ${skippedCount} dia(s) manual(is) foram preservado(s).` : "") +
-          (incompleteCount > 0 ? ` ${incompleteCount} dia(s) ficaram com menos de ${PDF_MENU_ITEMS_PER_DAY} itens.` : "") +
-          " Revise os boxes gerados.",
-      );
+      const result = await readMenuPdf(file, selectedMenu?.year ?? monthForm.year, selectedMenu?.month ?? monthForm.month);
+      setPdfText(result.parsed?.preview ?? result.preview);
+      setPending(result.parsed);
+      setPdfStatus(result.parsed ? "" : "Nenhuma data com itens foi reconhecida. Confira se o PDF contém texto selecionável.");
     } catch (error) {
-      setPdfStatus(`Não foi possível ler o PDF: ${error instanceof Error ? error.message : "erro desconhecido"}`);
+      setPdfStatus(error instanceof Error && error.message.includes("20 MB") ? error.message : "Não foi possível ler o PDF. Confira o arquivo e tente novamente.");
+    } finally {
+      setReading(false);
     }
+  }
+
+  const target = pending && menus.find(m => m.year === pending.year && m.month === pending.month);
+  const incoming = useMemo(() => pending?.days.map((day): MenuDay => ({
+    id: "pdf-menu-" + day.date, date: day.date, title: day.title,
+    items: day.items.slice(0, PDF_MENU_ITEMS_PER_DAY), notes: "", source: "pdf",
+  })) ?? [], [pending]);
+  const plan = mergeDays(target?.days ?? [], incoming);
+
+  async function confirmImport() {
+    if (!pending || !plan.imported) return;
+    const { year, month } = pending;
+    const id = target?.id ?? makeId("menu-month");
+    const updated = target
+      ? menus.map(board => board.id === id ? { ...board, days: plan.days } : board)
+      : [...menus, { id, year, month, title: `Cardápio ${months[month]} ${year}`, notes: "", days: plan.days }];
+    if (!await setMenus(updated)) return;
+    setSelectedMonthId(id);
+    setYear(year);
+    setMonth(month);
+    setEditingDayId(null);
+    setDayForm(emptyMenuDayForm);
+    setPdfStatus(`${plan.imported} dia(s) salvo(s) em ${months[month]}/${year}. ${plan.skipped} dia(s) preservado(s) por edição manual ou dados mais completos.`);
+    setPending(null);
+    setPdfText("");
   }
 
   return (
@@ -2069,14 +1454,14 @@ function MenuPage({
           </form>
 
           <div className="form-panel">
-            <h2>Importar PDF com IA</h2>
-            <p className="muted">Selecione um PDF mensal. O portal lê o texto e cria boxes de cada dia encontrado.</p>
+            <h2>Importar cardápio em PDF</h2>
+            <p className="muted">Revise as datas antes de salvar. Dias fora do PDF e alterações manuais serão mantidos.</p>
             <label className="file-input">
               <Upload size={18} />
               Escolher PDF
               <input
                 type="file"
-                accept="application/pdf"
+                accept="application/pdf" disabled={reading}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   event.target.value = "";
@@ -2084,7 +1469,25 @@ function MenuPage({
                 }}
               />
             </label>
-            {pdfStatus && <div className="notice">{pdfStatus}</div>}
+            {pending && (
+              <>
+                <strong>{months[pending.month]} de {pending.year}</strong>
+                <p role="status">{plan.imported - plan.replaced} novo(s) · {plan.replaced} atualização(ões) · {plan.skipped} preservado(s)</p>
+                <div className="pdf-review">
+                  {pending.days.map(d => (
+                    <details key={d.date}>
+                      <summary>{formatDate(d.date)} · {d.items.length} itens{d.items.length > PDF_MENU_ITEMS_PER_DAY ? " (serão usados os 9 primeiros)" : d.items.length < PDF_MENU_ITEMS_PER_DAY ? " (revisar)" : ""}</summary>
+                      <p>{d.items.join(" · ")}</p>
+                    </details>
+                  ))}
+                </div>
+                <div className="form-actions">
+                  <button type="button" disabled={!plan.imported} className="primary-button" onClick={confirmImport}>Confirmar importação</button>
+                  <button type="button" className="ghost-button" onClick={() => { setPending(null); setPdfText(""); }}>Cancelar</button>
+                </div>
+              </>
+            )}
+            {pdfStatus && <div role="status" className="notice">{pdfStatus}</div>}
             {pdfText && (
               <details>
                 <summary>Texto extraído</summary>
@@ -2107,7 +1510,7 @@ function MenuPage({
               </div>
               {editable && (
                 <div className="icon-actions">
-                  <button type="button" onClick={() => setMenus((current) => current.filter((item) => item.id !== board.id))} title="Excluir mês">
+                  <button type="button" onClick={() => window.confirm("Excluir este mês e todos os cardápios?") && void setMenus((current) => current.filter((item) => item.id !== board.id))} title="Excluir mês">
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -2126,8 +1529,8 @@ function MenuPage({
                       <span className={`status-pill ${day.source === "pdf" ? "yellow" : ""}`}>{day.source === "pdf" ? "PDF" : "Manual"}</span>
                     </header>
                     <ul>
-                      {day.items.map((item) => (
-                        <li key={`${day.id}-${item}`}>{item}</li>
+                      {day.items.map((item, index) => (
+                        <li key={`${day.id}-${index}`}>{item}</li>
                       ))}
                     </ul>
                     {day.notes && <p>{day.notes}</p>}
@@ -2147,7 +1550,7 @@ function MenuPage({
                         <button
                           type="button"
                           onClick={() =>
-                            setMenus((current) =>
+                            window.confirm("Excluir este dia do cardápio?") && void setMenus((current) =>
                               current.map((item) => (item.id === board.id ? { ...item, days: item.days.filter((row) => row.id !== day.id) } : item)),
                             )
                           }
@@ -2168,225 +1571,43 @@ function MenuPage({
   );
 }
 
-function maskCurrency(value: string) {
-  const digits = value.replace(/\D/g, "");
-  if (!digits) return "";
-  return (Number(digits) / 100).toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-function PosterOrderTool() {
-  const [orders, setOrders] = useState<PosterOrder[]>([]);
-  const [form, setForm] = useState<Omit<PosterOrder, "id">>({
-    code: "",
-    price: "",
-    size: "A4",
-    offer: false,
-    dePrice: "",
-    savePrice: "",
-    cardPrice: "",
-    packRule: "",
-  });
-
-  function addOrder(event: FormEvent) {
-    event.preventDefault();
-    if (!form.code.trim() || !form.price.trim()) return;
-    setOrders((current) => [...current, { id: makeId("poster"), ...form }]);
-    setForm((current) => ({
-      ...current,
-      code: "",
-      price: "",
-      dePrice: "",
-      savePrice: "",
-      cardPrice: "",
-      packRule: "",
-    }));
-  }
-
-  function orderConditions(order: PosterOrder) {
-    const conditions = [order.offer ? "OFERTA" : "NORMAL"];
-    if (order.dePrice) conditions.push(`De: R$ ${order.dePrice}`);
-    if (order.savePrice) conditions.push(`Saveganhe: R$ ${order.savePrice}`);
-    if (order.cardPrice) conditions.push(`Cartão: R$ ${order.cardPrice}`);
-    if (order.packRule) conditions.push(`Pack: ${order.packRule}`);
-    return conditions;
-  }
-
-  function generateOrdersPdf() {
-    if (!orders.length) return;
-    const doc = new jsPDF();
-    doc.setFillColor(9, 33, 61);
-    doc.rect(0, 0, 210, 30, "F");
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(15);
-    doc.text("RELAÇÃO DE PEDIDOS DE CARTAZES - LOJA 62", 105, 19, { align: "center" });
-    autoTable(doc, {
-      startY: 36,
-      head: [["Código", "Tamanho", "Preço base", "Informações adicionais"]],
-      body: orders.map((order) => [
-        order.code,
-        order.size,
-        `R$ ${order.price}`,
-        orderConditions(order).join("\n"),
-      ]),
-      headStyles: { fillColor: [179, 32, 43] },
-      styles: { fontSize: 9, cellPadding: 3 },
-      columnStyles: { 3: { cellWidth: 80 } },
-    });
-    doc.save(`Pedidos_Cartazes_L62_${new Date().toISOString().slice(0, 10)}.pdf`);
-  }
-
-  return (
-    <div className="cartazista-workspace">
-      <form className="form-panel" onSubmit={addOrder}>
-        <h2>Novo pedido de cartaz</h2>
-        <div className="form-grid three">
-          <label>
-            Código redutor
-            <input
-              inputMode="numeric"
-              value={form.code}
-              onChange={(event) => setForm({ ...form, code: event.target.value.replace(/\D/g, "") })}
-              placeholder="00000"
-              required
-            />
-          </label>
-          <label>
-            Preço cheio
-            <input
-              inputMode="decimal"
-              value={form.price}
-              onChange={(event) => setForm({ ...form, price: maskCurrency(event.target.value) })}
-              placeholder="0,00"
-              required
-            />
-          </label>
-          <label>
-            Tamanho
-            <select value={form.size} onChange={(event) => setForm({ ...form, size: event.target.value })}>
-              {['A6', 'A5', 'A4', 'A3', 'Faixa', 'Faixa Reduzida', 'P.A.S.', 'P.A.S.H.'].map((size) => (
-                <option key={size}>{size}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="poster-options">
-          <label className="check-control">
-            <input type="checkbox" checked={form.offer} onChange={(event) => setForm({ ...form, offer: event.target.checked })} />
-            Em oferta
-          </label>
-          <label>
-            Preço DE
-            <input value={form.dePrice} onChange={(event) => setForm({ ...form, dePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
-          </label>
-          <label>
-            Saveganhe
-            <input value={form.savePrice} onChange={(event) => setForm({ ...form, savePrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
-          </label>
-          <label>
-            Cartão
-            <input value={form.cardPrice} onChange={(event) => setForm({ ...form, cardPrice: maskCurrency(event.target.value) })} placeholder="Opcional" />
-          </label>
-          <label>
-            Regra Pack
-            <input value={form.packRule} onChange={(event) => setForm({ ...form, packRule: event.target.value })} placeholder="Ex: Leve 3, pague 2" />
-          </label>
-        </div>
-        <button className="primary-button" type="submit">
-          <Plus size={17} /> Adicionar à lista
-        </button>
-      </form>
-
-      <section className="month-board">
-        <div className="month-board-header">
-          <div>
-            <span>Pedido de Cartaz</span>
-            <h2>Itens para o CPD</h2>
-            <p>{orders.length} item(ns) preparado(s).</p>
-          </div>
-          <button className="primary-button" type="button" onClick={generateOrdersPdf} disabled={!orders.length}>
-            <FileText size={17} /> Gerar PDF
-          </button>
-        </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Tamanho</th>
-                <th>Preço</th>
-                <th>Condições</th>
-                <th>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id}>
-                  <td><strong>{order.code}</strong></td>
-                  <td>{order.size}</td>
-                  <td>R$ {order.price}</td>
-                  <td>{orderConditions(order).join(" · ")}</td>
-                  <td>
-                    <div className="icon-actions">
-                      <button type="button" title="Excluir" onClick={() => setOrders((current) => current.filter((item) => item.id !== order.id))}>
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!orders.length && (
-                <tr><td colSpan={5}>Adicione itens para preparar o pedido.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function CartazistaNotes({ note, onSave }: { note: string; onSave: (note: string) => void }) {
-  const [draft, setDraft] = useState(note);
+function CartazistaNotes({ note, onSave }: { note: string; onSave: (note: string) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [original, setOriginal] = useState(note);
   const [saved, setSaved] = useState(false);
+  const conflict = draft !== null && original !== note && draft !== note;
+  async function save(next: string) {
+    if (conflict && !window.confirm("Esta conta recebeu uma alteração. Substituir o texto do servidor pelo seu?")) return;
+    if (await onSave(next)) {
+      setDraft(null);
+      setSaved(true);
+    }
+  }
 
   return (
     <section className="form-panel cartazista-notes">
-      <h2>Minhas anotações</h2>
+      <h2>Anotações da conta</h2>
+      <p className="muted">Quem usa este mesmo login também vê estas anotações.</p>
       <textarea
-        value={draft}
+        value={draft ?? note} maxLength={30000} aria-label="Anotações da conta"
         onChange={(event) => {
+          if (draft === null) setOriginal(note);
           setDraft(event.target.value);
           setSaved(false);
         }}
         placeholder="Digite suas anotações do dia..."
       />
+      {conflict && <div className="notice" role="alert">A conta foi atualizada em outro aparelho. <button type="button" className="ghost-button" onClick={() => setDraft(null)}>Usar texto do servidor</button></div>}
       <div className="form-actions">
-        <button
-          className="primary-button"
-          type="button"
-          onClick={() => {
-            onSave(draft);
-            setSaved(true);
-          }}
-        >
+        <button className="primary-button" type="button" disabled={draft === null} onClick={() => void save(draft ?? note)}>
           <Save size={17} /> Salvar anotações
         </button>
-        <button
-          className="ghost-button"
-          type="button"
-          onClick={() => {
-            setDraft("");
-            onSave("");
-            setSaved(true);
-          }}
-        >
+        <button className="ghost-button" type="button" onClick={() => {
+          if (window.confirm("Limpar a anotação desta conta em todos os dispositivos?")) void save("");
+        }}>
           <Trash2 size={17} /> Limpar
         </button>
-        {saved && <span className="saved-note">Salvo no portal.</span>}
+        {saved && <span className="saved-note" role="status">Salvo no portal.</span>}
       </div>
     </section>
   );
@@ -2396,10 +1617,12 @@ function CartazistaPage({
   setActivePage,
   note,
   onSaveNote,
+  uid,
 }: {
   setActivePage: (page: PageKey) => void;
   note: string;
-  onSaveNote: (note: string) => void;
+  uid: string;
+  onSaveNote: (note: string) => Promise<boolean>;
 }) {
   const [tab, setTab] = useState<"tools" | "orders" | "notes">("tools");
 
@@ -2442,7 +1665,7 @@ function CartazistaPage({
           ))}
         </section>
       )}
-      {tab === "orders" && <PosterOrderTool />}
+      {tab === "orders" && <PosterOrderTool key={uid} uid={uid} />}
       {tab === "notes" && <CartazistaNotes note={note} onSave={onSaveNote} />}
 
       <a className="source-reference" href="https://github.com/vinivp/Portal-do-Cartazista" target="_blank" rel="noreferrer">
@@ -2599,12 +1822,11 @@ function UsersAdminPage({
   setUsers,
 }: {
   users: PortalUser[];
-  setUsers: (value: PortalUser[] | ((current: PortalUser[]) => PortalUser[])) => void;
+  setUsers: (value: PortalUser[] | ((current: PortalUser[]) => PortalUser[])) => Promise<boolean>;
 }) {
   const [form, setForm] = useState<Omit<PortalUser, "id">>({
     name: "",
     email: "",
-    password: "1234",
     roleName: "Colaborador",
     permission: "Usuário",
     sector: "",
@@ -2616,24 +1838,29 @@ function UsersAdminPage({
 
   const filteredUsers = users.filter((user) => `${user.name} ${user.email} ${user.sector}`.toLowerCase().includes(query.toLowerCase()));
 
-  function saveUser(event: FormEvent) {
+  async function saveUser(event: FormEvent) {
     event.preventDefault();
     if (!form.name.trim() || !form.email.trim()) return;
+    if (form.loginEnabled || profileFor(form.email) || users.some(u => u.id !== editingId && u.email.toLowerCase() === form.email.trim().toLowerCase())) {
+      window.alert("Este e-mail já está cadastrado ou pertence a uma conta geral.");
+      return;
+    }
+    const entry = { ...form, name: form.name.trim(), email: form.email.trim().toLowerCase(), loginEnabled: false };
     if (editingId) {
-      setUsers((current) => current.map((user) => (user.id === editingId ? { id: editingId, ...form } : user)));
+      if (!await setUsers((current) => current.map((user) => (user.id === editingId ? { id: editingId, ...entry } : user)))) return;
       setEditingId(null);
     } else {
-      setUsers((current) => [...current, { id: makeId("user"), ...form }]);
+      if (!await setUsers((current) => [...current, { id: makeId("user"), ...entry }])) return;
     }
-    setForm({ name: "", email: "", password: "1234", roleName: "Colaborador", permission: "Usuário", sector: "", shift: "Tarde", loginEnabled: false });
+    setForm({ name: "", email: "", roleName: "Colaborador", permission: "Usuário", sector: "", shift: "Tarde", loginEnabled: false });
   }
 
   return (
     <>
-      <SectionHeader icon={<UserCog size={18} />} title="Admin Usuários" subtitle="Gerencie os quatro acessos gerais e os colaboradores internos." />
+      <SectionHeader icon={<UserCog size={18} />} title="Admin Usuários" subtitle="Os acessos gerais são gerenciados pelo Firebase. Cadastros internos não concedem acesso ao portal." />
       <div className="admin-layout">
         <form className="form-panel" onSubmit={saveUser}>
-          <h2>{editingId ? "Editar usuário" : "Adicionar usuário"}</h2>
+          <h2>{editingId ? "Editar usuário" : "Cadastrar colaborador"}</h2>
           <div className="form-grid">
             <label>
               Nome
@@ -2683,7 +1910,7 @@ function UsersAdminPage({
           </div>
           <div className="form-actions">
             <button className="primary-button" type="submit">
-              <Save size={17} /> Salvar usuário
+              <Save size={17} /> Salvar cadastro
             </button>
             {editingId && (
               <button
@@ -2691,7 +1918,7 @@ function UsersAdminPage({
                 type="button"
                 onClick={() => {
                   setEditingId(null);
-                  setForm({ name: "", email: "", password: "1234", roleName: "Colaborador", permission: "Usuário", sector: "", shift: "Tarde", loginEnabled: false });
+                  setForm({ name: "", email: "", roleName: "Colaborador", permission: "Usuário", sector: "", shift: "Tarde", loginEnabled: false });
                 }}
               >
                 <X size={17} /> Cancelar
@@ -2738,7 +1965,7 @@ function UsersAdminPage({
                   <td>{user.shift}</td>
                   <td><span className={`status-pill ${user.loginEnabled ? "green" : ""}`}>{user.loginEnabled ? "Geral" : "Interno"}</span></td>
                   <td>
-                    <div className="icon-actions">
+                    {user.loginEnabled ? <span className="muted">Firebase</span> : <div className="icon-actions">
                       <button
                         type="button"
                         onClick={() => {
@@ -2746,7 +1973,6 @@ function UsersAdminPage({
                           setForm({
                             name: user.name,
                             email: user.email,
-                            password: user.password,
                             roleName: user.roleName,
                             permission: user.permission,
                             sector: user.sector,
@@ -2758,10 +1984,10 @@ function UsersAdminPage({
                       >
                         <Pencil size={15} />
                       </button>
-                      <button type="button" onClick={() => setUsers((current) => current.filter((item) => item.id !== user.id))} title="Excluir">
+                      <button type="button" onClick={() => window.confirm("Excluir o cadastro interno?") && void setUsers((current) => current.filter((item) => item.id !== user.id))} title="Excluir">
                         <Trash2 size={15} />
                       </button>
-                    </div>
+                    </div>}
                   </td>
                 </tr>
               ))}
@@ -2773,77 +1999,19 @@ function UsersAdminPage({
   );
 }
 
-function App() {
-  const firebaseSession = useFirebaseSession();
-  const firebaseDataSession = firebaseSession.email
-    ? `${firebaseSession.email}:${firebaseSession.revision}`
-    : null;
-  const { data, setPortalData, syncStatus, remoteReady, syncError } = usePortalData(firebaseDataSession);
-  const { users, vacations, birthdays, menus, cartazistaNotes } = data;
-  const [currentUser, setCurrentUser] = usePersistentState<PortalUser | null>("portal-loja62-current-user", null);
+function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
+  const { data, syncStatus, syncError, write } = usePortal(uid, user);
   const [activePage, setActivePage] = useState<PageKey>("dashboard");
+  if (syncError || !data) return <PortalSyncScreen error={syncError} />;
 
-  const setUsers = (value: StateUpdate<PortalUser[]>) =>
-    setPortalData((current) => ({
-      ...current,
-      users: resolveStateUpdate(value, current.users),
-    }));
-
-  const setVacations = (value: StateUpdate<MonthlyBoard<VacationEntry>[]>) =>
-    setPortalData((current) => ({
-      ...current,
-      vacations: resolveStateUpdate(value, current.vacations),
-    }));
-
-  const setBirthdays = (value: StateUpdate<MonthlyBoard<BirthdayEntry>[]>) =>
-    setPortalData((current) => ({
-      ...current,
-      birthdays: resolveStateUpdate(value, current.birthdays),
-    }));
-
-  const setMenus = (value: StateUpdate<MenuMonth[]>) =>
-    setPortalData((current) => ({
-      ...current,
-      menus: resolveStateUpdate(value, current.menus),
-    }));
-
-  const setCartazistaNote = (userId: string, note: string) =>
-    setPortalData((current) => ({
-      ...current,
-      cartazistaNotes: { ...current.cartazistaNotes, [userId]: note },
-    }));
-
-  const user = isFirebaseAuthEnabled
-    ? users.find((item) => item.loginEnabled && item.email.toLowerCase() === firebaseSession.email) ?? null
-    : currentUser
-      ? users.find(
-          (item) =>
-            item.loginEnabled &&
-            (item.id === currentUser.id ||
-              item.email.toLowerCase() === currentUser.email.toLowerCase()),
-        ) ?? null
-      : null;
-
-  if (!user) {
-    return (
-      <LoginScreen
-        users={users}
-        firebaseAuthEnabled={isFirebaseAuthEnabled}
-        onLogin={async ({ email, password, user: matchedUser }) => {
-          if (isFirebaseAuthEnabled) {
-            await signInFirebaseUser(email, password);
-          }
-          setCurrentUser(matchedUser);
-        }}
-      />
-    );
-  }
-
-  if (!remoteReady) {
-    return <PortalSyncScreen error={syncError} />;
-  }
+  const { users, vacations, birthdays, menus, note } = data;
+  const setUsers = (v: StateUpdate<PortalData["users"]>) => write("users", v);
+  const setVacations = (v: StateUpdate<PortalData["vacations"]>) => write("vacations", v);
+  const setBirthdays = (v: StateUpdate<PortalData["birthdays"]>) => write("birthdays", v);
+  const setMenus = (v: StateUpdate<PortalData["menus"]>) => write("menus", v);
 
   const guardedSetPage = (page: PageKey) => {
+    if (syncStatus.mode === "connecting") return;
     const leaderPage = page === "apex" || page === "scale";
     const adminPage = page.startsWith("admin-");
     if (leaderPage && !hasLeaderAccess(user)) return;
@@ -2856,8 +2024,9 @@ function App() {
     cartazista: (
       <CartazistaPage
         setActivePage={guardedSetPage}
-        note={cartazistaNotes[user.id] ?? ""}
-        onSaveNote={(note) => setCartazistaNote(user.id, note)}
+        note={note}
+        uid={uid}
+        onSaveNote={(text) => write("note", text)}
       />
     ),
     vacations: <VacationPage boards={vacations} setBoards={setVacations} editable={false} />,
@@ -2879,14 +2048,27 @@ function App() {
       setActivePage={guardedSetPage}
       syncStatus={syncStatus}
       onLogout={() => {
-        signOutFirebaseUser().catch(() => undefined);
-        setCurrentUser(null);
-        setActivePage("dashboard");
+        if (syncStatus.mode !== "connecting") void signOutFirebaseUser().catch(() => window.alert("Não foi possível sair. Tente novamente."));
       }}
     >
       {pages[activePage]}
     </PortalShell>
   );
+}
+
+function App() {
+  const [session, setSession] = useState<{ uid: string; email: string | null } | null | undefined>(
+    isFirebaseAuthEnabled ? undefined : null,
+  );
+  useEffect(() => {
+    if (!isFirebaseAuthEnabled) return;
+    return subscribeFirebaseAuth(user => setSession(user ? { uid: user.uid, email: user.email } : null));
+  }, []);
+  if (session === undefined) return <PortalSyncScreen error="" />;
+  if (!session) return <LoginScreen />;
+  const user = profileFor(session.email);
+  if (!user) return <PortalSyncScreen error="Esta conta não tem acesso ao Portal Loja 62." />;
+  return <SignedInPortal key={session.uid} uid={session.uid} user={user} />;
 }
 
 export default App;

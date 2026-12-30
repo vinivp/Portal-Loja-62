@@ -1,9 +1,44 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /portal/loja62 {
-      allow read, write: if request.auth != null;
+    // Apenas o console administrativo mantém a lista de UIDs.
+    function accounts() {
+      return get(/databases/$(database)/documents/loja62Controle/acessos).data;
+    }
+    function signedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function admin() {
+      return signedIn() && request.auth.uid in [accounts().desenvolvedor, accounts().gerente];
+    }
+    function member() {
+      return admin() || (signedIn() && request.auth.uid in [accounts().lider, accounts().colaborador]);
+    }
+    function validContent(limit) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['content', 'updatedAt'])
+        && data.keys().hasOnly(['content', 'updatedAt'])
+        && data.content is string && data.content.size() <= limit
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+    match /loja62Painel/{section} {
+      function shared() {
+        return section in ['birthdays', 'vacations', 'menus'];
+      }
+      allow get: if (shared() && member()) || (section == 'users' && admin());
+      allow create, update: if (shared() || section == 'users') && admin()
+        && validContent(700000) && request.resource.data.content.matches('^\\[.*\\]$');
+    }
+    match /loja62Notas/{uid} {
+      function owner() {
+        return member() && request.auth.uid == uid;
+      }
+      allow get: if owner();
+      allow create, update: if owner() && validContent(30000);
+    }
+    // Bloqueia listagens, exclusões e acessos ao legado e ao controle de acesso.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

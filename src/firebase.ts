@@ -1,15 +1,18 @@
+import { checkVersion, storagePath, type Section } from "./portal";
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import {
   doc,
   getFirestore,
   onSnapshot,
   serverTimestamp,
-  setDoc,
+  runTransaction,
   type Firestore,
   type Unsubscribe,
 } from "firebase/firestore";
 import {
   getAuth,
+  setPersistence,
+  browserSessionPersistence,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
@@ -71,46 +74,48 @@ export const firebaseDb: Firestore | null = firebaseApp
 
 export const firebaseAuth: Auth | null = firebaseApp ? getAuth(firebaseApp) : null;
 
-export function subscribePortalState<T>(
-  onData: (data: T | null) => void,
+function sectionRef(section: Section, uid: string) {
+  if (!firebaseDb || !isFirebaseAuthEnabled || firebaseAuth?.currentUser?.uid !== uid) {
+    throw Error("Esta sessão expirou. Entre novamente.");
+  }
+  const [collection, key] = storagePath(section, uid);
+  return doc(firebaseDb, collection, key);
+}
+
+function contentOf(data?: { content?: unknown }) {
+  if (!data) return null;
+  if (typeof data.content !== "string") throw Error("Formato inválido. Nada foi substituído.");
+  return data.content;
+}
+
+export function subscribeSection(
+  section: Section, uid: string,
+  onData: (raw: string | null) => void,
   onError: (error: Error) => void,
-): Unsubscribe | undefined {
-  if (!firebaseDb) return undefined;
-  return onSnapshot(
-    doc(firebaseDb, "portal", "loja62"),
-    (snapshot) => onData(snapshot.exists() ? (snapshot.data().state as T) : null),
-    onError,
-  );
+): Unsubscribe {
+  return onSnapshot(sectionRef(section, uid), { includeMetadataChanges: true }, (snapshot) => {
+    if (snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+    try {
+      onData(contentOf(snapshot.data()));
+    } catch (error) {
+      onError(error instanceof Error ? error : Error("Falha ao ler os dados."));
+    }
+  }, onError);
 }
 
-export async function savePortalState<T>(state: T) {
-  if (!firebaseDb) return;
-  await setDoc(
-    doc(firebaseDb, "portal", "loja62"),
-    {
-      state,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
-}
-
-export async function savePortalStatePatch<T extends Record<string, unknown>>(
-  state: Partial<T>,
-) {
-  if (!firebaseDb) return;
-  await setDoc(
-    doc(firebaseDb, "portal", "loja62"),
-    {
-      state,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
+export async function saveSection(section: Section, uid: string, expected: string | null, content: string) {
+  const ref = sectionRef(section, uid);
+  await runTransaction(ref.firestore, async (transaction) => {
+    const remote = contentOf((await transaction.get(ref)).data());
+    if (checkVersion(expected, remote, content)) {
+      transaction.set(ref, { content, updatedAt: serverTimestamp() });
+    }
+  });
 }
 
 export async function signInFirebaseUser(email: string, password: string) {
-  if (!firebaseAuth) throw new Error("Firebase Auth não está configurado.");
+  if (!firebaseAuth || !isFirebaseAuthEnabled) throw new Error("Autenticação não configurada.");
+  await setPersistence(firebaseAuth, browserSessionPersistence);
   return signInWithEmailAndPassword(firebaseAuth, email, password);
 }
 

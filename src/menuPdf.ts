@@ -87,6 +87,7 @@ function parsePdfMenuLines(
       candidate.getMonth() !== month ||
       candidate.getDate() !== day
     ) {
+      activeDay = null;
       return null;
     }
 
@@ -127,10 +128,8 @@ function parsePdfMenuLines(
         const detectedMonth = Number(dateMatch[2]) - 1;
         const detectedDay = Number(dateMatch[1]);
         const detected = activateDate(detectedYear, detectedMonth, detectedDay);
-        if (detected) {
-          addItem(part.replace(dateMatch[0], " "));
-          continue;
-        }
+        if (detected) addItem(part.replace(dateMatch[0], " "));
+        continue;
       }
 
       const explicitDayMatch =
