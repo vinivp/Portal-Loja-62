@@ -18,14 +18,9 @@ Portal interno para a Loja 62 com páginas gerais, área dos líderes e área ad
 - Dados sincronizados com Firebase/Firestore quando configurado.
 - Fallback local via localStorage enquanto o Firebase ainda não estiver configurado.
 
-## Contas de teste
+## Acesso
 
-No Firebase Auth, as contas iniciais usam a senha temporária `Loja62@2026`.
-
-- `desenvolvedor@loja62.com` - Desenvolvedor / Admin
-- `gerente@loja62.com` - Gerente / Admin
-- `lider@loja62.com` - Lider / Lider
-- `colaborador@loja62.com` - Colaborador / Usuário
+As credenciais são gerenciadas no Firebase Authentication. Use apenas contas autorizadas. Nunca publique senhas, tokens ou arquivos de credenciais. Em caso de exposição, troque as senhas no provedor e revise as sessões afetadas.
 
 ## Como rodar
 
