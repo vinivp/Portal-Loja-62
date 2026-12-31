@@ -143,14 +143,24 @@ export function storagePath(section: Section, uid: string): [string, string] {
   return section === 'note' ? ['note', uid] : [section, ''];
 }
 
+// Temporarily disabled modules are preserved in D1 and can be re-enabled here.
+export const portalModules: Record<"vacations" | "menus", boolean> = {
+  vacations: false,
+  menus: false,
+};
+
+export function sectionEnabled(section: Section): boolean {
+  return section !== "vacations" && section !== "menus" || portalModules[section];
+}
+
 export function sectionsFor(profile: PortalUser): Section[] {
   const shared: Section[] = ['birthdays', 'vacations', 'menus', 'note'];
   if (profile.permission === 'Admin') shared.push('users');
-  return shared;
+  return shared.filter(sectionEnabled);
 }
 
 export function mayWrite(profile: PortalUser, section: Section) {
-  return profile.permission === 'Admin' || section === 'note';
+  return sectionEnabled(section) && (profile.permission === 'Admin' || section === 'note');
 }
 
 type RecordValue = Record<string, unknown>;

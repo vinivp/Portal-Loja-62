@@ -4,6 +4,8 @@ Aplicação independente em React, TypeScript e Vite, com Cloudflare Workers e D
 
 ## Dados e permissões
 
+Os módulos de férias e cardápio estão temporariamente desativados (interface e API), sem exclusão dos registros ou código. Podem ser reativados em `portalModules` em `src/portal.ts`. Os atalhos Portal Antigo, Portal Novo e Apex apontam aos mesmos sistemas externos; Apex conserva a permissão anterior.
+
 A migração inicial cria **um banco D1 separado e vazio**: cardápios, aniversários, férias e cadastros internos começam sem registros. Anotações são individuais por conta. Não há importação, alteração nem exclusão dos dados anteriores do Firebase. O rascunho de pedido de cartazes continua local, separado pelo identificador da conta, e gera PDF da lista de produção.
 
 | Recurso | Desenvolvedor e gerência | Líder e colaborador |

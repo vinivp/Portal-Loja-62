@@ -34,7 +34,7 @@ import {
   X,
 } from "lucide-react";
 import { signInPortal, signOutPortal, subscribePortalAuth, listAccessAccounts, changeAccess, type AccessAccount } from "./cloudflare";
-import { editStillCurrent, mergeDays, profileFor, profiles } from "./portal";
+import { editStillCurrent, mergeDays, profileFor, profiles, portalModules } from "./portal";
 import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
@@ -61,6 +61,12 @@ type PageKey =
   | "admin-menu"
   | "admin-users";
 
+function pageEnabled(page: PageKey): boolean {
+  if (page === "vacations" || page === "admin-vacations") return portalModules.vacations;
+  if (page === "menu" || page === "admin-menu") return portalModules.menus;
+  return true;
+}
+
 type SidebarItem =
   | { type: "page"; key: PageKey; label: string; icon: ReactNode }
   | { type: "external"; key: string; label: string; href: string; icon: ReactNode };
@@ -80,7 +86,7 @@ const cartazistaExternalTools = [
   },
   {
     id: "portal-savegnago",
-    title: "Portal Savegnago",
+    title: "Portal Antigo",
     href: "https://portal.savegnago.com.br",
     renderIcon: (size: number) => <Home size={size} />,
   },
@@ -98,13 +104,13 @@ const cartazistaExternalTools = [
   },
   {
     id: "portal-colaborador",
-    title: "Portal do Colaborador",
+    title: "Portal Novo",
     href: "https://portaldocolaborador.savegnago.com.br/portal/01/ISPortalColaborador",
     renderIcon: (size: number) => <ExternalLink size={size} />,
   },
 ] as const;
 
-const generalSidebarExternalToolIds = ["dtfaceum", "portal-savegnago", "portal-colaborador"];
+const generalSidebarExternalToolIds = ["dtfaceum", "portal-savegnago", "portal-colaborador", "apex"];
 
 type VacationForm = {
   person: string;
@@ -435,7 +441,7 @@ function PortalShell({
   ];
   const systemLinks: SidebarItem[] = generalSidebarExternalToolIds.flatMap((toolId) => {
     const tool = cartazistaExternalTools.find((item) => item.id === toolId);
-    return tool ? [{
+    return tool && (tool.id !== "apex" || hasLeaderAccess(user)) ? [{
       type: "external" as const,
       key: `external-${tool.id}`,
       label: tool.title,
@@ -444,7 +450,6 @@ function PortalShell({
     }] : [];
   });
   const leaderItems: SidebarItem[] = [
-    { type: "page", key: "apex", label: "Apex", icon: <ExternalLink size={18} /> },
     { type: "page", key: "scale", label: "Escala 5x2", icon: <ClipboardList size={18} /> },
   ];
   const adminItems: SidebarItem[] = [
@@ -527,7 +532,7 @@ function PortalShell({
           <span className="nav-title">Área de trabalho</span>
           {generalItems.map(renderNavItem)}
           <span className="nav-title">Recursos de apoio</span>
-          {teamItems.map(renderNavItem)}
+          {teamItems.filter(item => item.type !== "page" || pageEnabled(item.key)).map(renderNavItem)}
           <span className="nav-title">Sistemas externos</span>
           {systemLinks.map(renderNavItem)}
 
@@ -541,7 +546,7 @@ function PortalShell({
           {hasAdminAccess(user) && (
             <>
               <span className="nav-title">Admin</span>
-              {adminItems.map(renderNavItem)}
+              {adminItems.filter(item => item.type !== "page" || pageEnabled(item.key)).map(renderNavItem)}
               <div className={`sidebar-sync-status ${syncStatus.mode}`} title={syncStatus.detail}>
                 <Database size={17} />
                 <span>
@@ -685,15 +690,15 @@ function Dashboard({
         </button>
       </section>
       <h2 className="support-heading">Recursos de apoio</h2>
-      <div className="stats-grid">
-        <StatCard icon={<CalendarRange size={22} />} label={activeVacationCount === 1 ? "pessoa de férias pelo calendário" : "pessoas de férias pelo calendário"} value={`${activeVacationCount}`} />
+      <div className="stats-grid support-stats">
+        {portalModules.vacations && <StatCard icon={<CalendarRange size={22} />} label={activeVacationCount === 1 ? "pessoa de férias pelo calendário" : "pessoas de férias pelo calendário"} value={`${activeVacationCount}`} />}
         <StatCard icon={<Cake size={22} />} label={monthBirthdayCount === 1 ? "aniversário neste mês" : "aniversários neste mês"} value={`${monthBirthdayCount}`} tone="yellow" />
-        <StatCard icon={<Utensils size={22} />} label={menuCountLabel} value={`${monthMenuCount}`} tone="green" />
+        {portalModules.menus && <StatCard icon={<Utensils size={22} />} label={menuCountLabel} value={`${monthMenuCount}`} tone="green" />}
         <StatCard icon={<ShieldCheck size={22} />} label="nível de permissão" value={user.permission} tone="red" />
       </div>
 
       <section className="dashboard-grid">
-        {shortcuts.map((shortcut) => (
+        {shortcuts.filter(shortcut => pageEnabled(shortcut.page)).map((shortcut) => (
             <button key={shortcut.page} className="shortcut-card" type="button" onClick={() => setActivePage(shortcut.page)}>
               <span>{shortcut.icon}</span>
               <strong>{shortcut.title}</strong>
@@ -2140,7 +2145,7 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
   const setMenus = (v: StateUpdate<PortalData["menus"]>) => write("menus", v);
 
   const guardedSetPage = (page: PageKey) => {
-    if (syncStatus.mode === "connecting") return;
+    if (syncStatus.mode === "connecting" || !pageEnabled(page)) return;
     const leaderPage = page === "apex" || page === "scale";
     const adminPage = page.startsWith("admin-");
     if (leaderPage && !hasLeaderAccess(user)) return;
@@ -2199,7 +2204,7 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
           <button type="button" className="ghost-button" onClick={() => openTab("notes")}>Revisar anotação</button>
         </div>
       )}
-      {pages[activePage]}
+      {pageEnabled(activePage) ? pages[activePage] : dashboard}
     </PortalShell>
   );
 }

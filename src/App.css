@@ -1601,3 +1601,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 @media(max-width:1180px) { .workbench-grid,.dashboard-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:760px) { .workbench-grid,.dashboard-grid { grid-template-columns:1fr; } .topbar-title { white-space:normal; overflow-wrap:anywhere; font-size:14px; } }
 @media(max-width:390px) { .topbar-title { font-size:12px; } .topbar-logo { width:30px; height:30px; flex-basis:30px; } }
+
+/* With support modules deactivated, avoid leaving empty dashboard columns. */
+.support-stats { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+.dashboard-grid { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editStillCurrent, profileFor, profiles, sectionsFor, mayWrite, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
+import { editStillCurrent, profileFor, profiles, sectionsFor, mayWrite, sectionEnabled, storagePath, decodeSection, encodeSection, nextVersion, readVersion, mergeDays } from "../src/portal.ts";
 import { blankDraft, draftKey, addOrEdit, hasPendingOrder, maskCurrency, pastedPrice, orderConditions, parseDraft } from "../src/poster.ts";
 import { parseMenuPdfLayouts, buildPdfTextLayouts } from "../src/menuPdf.ts";
 
@@ -17,7 +17,12 @@ test("perfis gerais têm permissões fixas e nenhum campo de senha", () => {
     assert.ok(!("password" in p));
     const admin = ["Desenvolvedor", "Gerência"].includes(p.roleName);
     assert.equal(sectionsFor(p).includes("users"), admin);
-    for (const key of ["users", "menus", "birthdays", "vacations"]) assert.equal(mayWrite(p, key), admin);
+    for (const key of ["users", "birthdays"]) assert.equal(mayWrite(p, key), admin);
+    for (const key of ["menus", "vacations"]) {
+      assert.equal(sectionEnabled(key), false);
+      assert.equal(mayWrite(p, key), false);
+      assert.equal(sectionsFor(p).includes(key), false);
+    }
     assert.ok(mayWrite(p, "note"));
   }
 });

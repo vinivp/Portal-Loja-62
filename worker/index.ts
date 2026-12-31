@@ -1,4 +1,4 @@
-import { decodeSection, mayWrite, profileFor, profiles, sectionsFor, type Section, type Version, type PortalUser } from "../src/portal.ts";
+import { decodeSection, mayWrite, sectionEnabled, profileFor, profiles, sectionsFor, type Section, type Version, type PortalUser } from "../src/portal.ts";
 import { equalHash, hash, newCredential, passwordHash, randomSecret } from "./auth.ts";
 
 interface Env { DB: D1Database; ASSETS: Fetcher }
@@ -69,9 +69,11 @@ async function login(req:Request,env:Env) {
   return json({user:{uid:account.id,email:account.email}},200,{"Set-Cookie":cookie(token)});
 }
 async function sections(env:Env,session:Session) {
+  const allowed=sectionsFor(session.profile);
+  const shared=allowed.filter(key=>key!=="note");
+  const placeholders=shared.map(()=>"?").join(",");
   const all=await env.DB.prepare(`SELECT section,content,revision FROM portal_sections WHERE
-     (owner_uid='' AND section IN ('birthdays','vacations','menus')) OR (section='note' AND owner_uid=?)
-     OR (owner_uid='' AND section='users' AND ?=1)`).bind(session.uid,session.profile.permission==="Admin"?1:0).all<SectionRow>();
+     (owner_uid='' AND section IN (${placeholders})) OR (section='note' AND owner_uid=?)`).bind(...shared,session.uid).all<SectionRow>();
   const result:Partial<Record<Section,Version>>={};
   for(const row of all.results) result[row.section]={content:row.content,revision:row.revision};
   if(!result.note) result.note={content:null,revision:0};
@@ -79,6 +81,7 @@ async function sections(env:Env,session:Session) {
   return json({sections:result});
 }
 async function saveSection(req:Request,env:Env,session:Session,key:Section) {
+  if(!sectionEnabled(key))return err("Este módulo está desativado.",403,"module-disabled");
   if(!mayWrite(session.profile,key))return err("Acesso negado para este perfil.",403,"permission-denied");
   let input:Record<string,unknown>;
   try{input=await body(req,1_800_000);}catch{return err("Dados inválidos ou muito grandes.",400);}
