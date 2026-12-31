@@ -19,3 +19,27 @@ export async function newCredential() {
   const salt = randomSecret(16);
   return { password, salt, password_hash: await passwordHash(salt,password) };
 }
+
+// Versioned server-side verifier. V2 proofs are stretched using PBKDF2 in the
+// browser to fit the Worker CPU budget. A separate random server salt protects
+// the stored verifier; neither plaintext nor a reusable proof is persisted.
+const v2Pattern=/^p2:([a-f0-9]{32}):([a-f0-9]{64})$/;
+export function passwordParameters(stored?: string): {scheme:"legacy"} | {scheme:"pbkdf2-v2";salt:string} {
+  const p=v2Pattern.exec(stored||"");
+  return p?{scheme:"pbkdf2-v2",salt:p[1]}:{scheme:"legacy"};
+}
+export async function verifyPassword(account:{salt:string;password_hash:string}, password:string, scheme:unknown) {
+  const p=v2Pattern.exec(account.password_hash);
+  if(p) {
+    if(scheme!=="pbkdf2-v2"||!/^[a-f0-9]{64}$/.test(password))return false;
+    const verified=await hash("portal-account-v2:"+account.salt+":"+p[1]+":"+password);
+    return equalHash(p[2],verified);
+  }
+  if(scheme!==undefined&&scheme!=="legacy")return false;
+  return equalHash(account.password_hash,await passwordHash(account.salt,password));
+}
+export async function credentialFromProof(clientSalt:string,proof:string) {
+  if(!/^[a-f0-9]{32}$/.test(clientSalt)||!/^[a-f0-9]{64}$/.test(proof))throw Error("invalid credential");
+  const salt=randomSecret(16);
+  return {salt,password_hash:"p2:"+clientSalt+":"+await hash("portal-account-v2:"+salt+":"+clientSalt+":"+proof)};
+}

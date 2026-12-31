@@ -11,11 +11,13 @@ const month = { id: "m", year: 2026, month: 11, title: "", notes: "" };
 
 test("perfis gerais têm permissões fixas e nenhum campo de senha", () => {
   assert.equal(profileFor("inexistente@example.invalid"), undefined);
-  assert.equal(profiles.length, 4);
+  assert.equal(profiles.length, 2);
+  assert.equal(profileFor("gerente@loja62.com"),undefined);
+  assert.equal(profileFor("lider@loja62.com"),undefined);
   for (const p of profiles) {
     assert.equal(profileFor(" " + p.email.toUpperCase() + " "), p);
     assert.ok(!("password" in p));
-    const admin = ["Desenvolvedor", "Gerência"].includes(p.roleName);
+    const admin = p.roleName==="Desenvolvedor";
     assert.equal(sectionsFor(p).includes("users"), admin);
     for (const key of ["users"]) assert.equal(mayWrite(p, key), admin);
     for (const key of ["menus", "vacations", "birthdays"]) {

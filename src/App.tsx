@@ -33,14 +33,15 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { signInPortal, signOutPortal, subscribePortalAuth, listAccessAccounts, changeAccess, type AccessAccount } from "./cloudflare";
-import { editStillCurrent, mergeDays, profileFor, profiles, portalModules } from "./portal";
+import { signInPortal, signOutPortal, subscribePortalAuth, listAccessAccounts, changeAccess, setAccessPassword, type AccessAccount } from "./cloudflare";
+import { editStillCurrent, mergeDays, profileFor, reservedProfile, profiles, portalModules } from "./portal";
 import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
 import { usePortal, type StateUpdate, type SyncStatus } from "./usePortal";
 import { calculateShift, currentVacations, storeDate, shiftOptions, type ShiftMinutes } from "./rotina";
 import { PosterOrderTool } from "./PosterOrderTool";
+import { generatePassword, passwordMinimum } from "./password";
 import { readMenuPdf } from "./readMenuPdf";
 import { formatMenuItemCase, PDF_MENU_ITEMS_PER_DAY, type ParsedPdfMenu } from "./menuPdf";
 import "./App.css";
@@ -1901,38 +1902,87 @@ function AccessManagement(){
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const [credential,setCredential]=useState<{email:string;password:string}|null>(null);
+  const [selected,setSelected]=useState<AccessAccount|null>(null);
+  const [newPassword,setNewPassword]=useState("");
+  const [repeatPassword,setRepeatPassword]=useState("");
+  const [current,setCurrent]=useState("");
+  const [visible,setVisible]=useState(false);
+  const [saved,setSaved]=useState("");
   useEffect(()=>{let alive=true;listAccessAccounts().then(result=>{if(alive)setAccounts(result);}).catch(err=>{if(alive)setError(err.message);});return()=>{alive=false;};},[]);
-  async function act(account:AccessAccount,action:"rotate"|"disable"){
-    if(busy)return;
-    if(!window.confirm(action==="disable"?"Desativar este acesso e encerrar as sessões?":"Gerar uma senha nova para este perfil? A senha anterior e suas sessões deixarão de funcionar."))return;
-    setBusy(true);setError("");setCredential(null);
+  function clearForm(){
+    setSelected(null);setNewPassword("");setRepeatPassword("");setCurrent("");setVisible(false);
+  }
+  function open(account:AccessAccount){
+    clearForm();setCredential(null);setError("");setSaved("");setSelected(account);
+  }
+  function generate(){
+    const password=generatePassword();setNewPassword(password);setRepeatPassword(password);setVisible(true);
+  }
+  async function changePassword(event:FormEvent){
+    event.preventDefault();
+    if(!selected || busy)return;
+    const password=newPassword.trim();
+    if(password.length<passwordMinimum||password.length>256){setError("Use uma senha ou frase com pelo menos 15 caracteres.");return;}
+    if(password!==repeatPassword.trim()){setError("As senhas não coincidem.");return;}
+    const own=selected.id==="u-desenvolvedor";
+    if(own&&!current.trim()){setError("Informe a senha atual do desenvolvedor.");return;}
+    if(!window.confirm(own?"Alterar sua senha? Guarde a nova senha. As outras sessões serão encerradas.":"Alterar a senha deste perfil? A senha e as sessões anteriores deixarão de funcionar."))return;
+    setBusy(true);setError("");setCredential(null);setSaved("");
     try{
-      const result=await changeAccess(account.id,action);
-      if(result.password&&result.email)setCredential({email:result.email,password:result.password});
+      await setAccessPassword(selected,password,own?current:undefined);
+      setCredential({email:selected.email,password});
+      setSaved("Senha atualizada. Guarde-a antes de ocultar o aviso.");
+      clearForm();
       setAccounts(await listAccessAccounts());
     }catch(err){setError(err instanceof Error?err.message:"Não foi possível atualizar o acesso.");}
     finally{setBusy(false);}
   }
+  async function disable(account:AccessAccount){
+    if(busy||!window.confirm("Desativar este acesso e encerrar as sessões?"))return;
+    setBusy(true);setError("");setCredential(null);setSaved("");clearForm();
+    try{await changeAccess(account.id,"disable");setAccounts(await listAccessAccounts());setSaved("Acesso desativado.");}
+    catch(err){setError(err instanceof Error?err.message:"Não foi possível atualizar o acesso.");}
+    finally{setBusy(false);}
+  }
   return <section className="form-panel">
     <h2>Gerenciar acessos gerais</h2>
-    <p className="muted">Crie uma senha segura para cada perfil quando precisar. O cadastro interno continua separado do login.</p>
+    <p className="muted">Somente o desenvolvedor pode alterar as senhas. As senhas salvas são protegidas e não podem ser recuperadas. Em caso de emergência, defina ou gere uma nova; os cadastros internos não concedem acesso.</p>
     {error&&<p role="alert" className="form-error">{error}</p>}
+    {saved&&<p role="status" className="success-box">{saved}</p>}
     {credential&&<div className="notice">
-      <strong>Nova senha (exibida uma única vez)</strong>
+      <strong>Nova senha (exibida somente nesta confirmação)</strong>
       <p>{credential.email}</p>
-      <input aria-label="Nova senha" readOnly value={credential.password} onFocus={event=>event.target.select()}/>
-      <button className="ghost-button" type="button" onClick={()=>void navigator.clipboard.writeText(credential.password).catch(()=>setError("Selecione e copie a senha manualmente."))}>Copiar senha</button>
-      <button className="ghost-button" type="button" onClick={()=>setCredential(null)}>Ocultar</button>
+      <input aria-label="Senha atualizada" readOnly value={credential.password} onFocus={event=>event.target.select()}/>
+      <div className="form-actions">
+        <button className="ghost-button" type="button" onClick={()=>void navigator.clipboard.writeText(credential.password).catch(()=>setError("Selecione e copie a senha manualmente."))}>Copiar senha</button>
+        <button className="ghost-button" type="button" onClick={()=>setCredential(null)}>Ocultar</button>
+      </div>
     </div>}
     <div className="table-wrap"><table><thead><tr><th>Perfil</th><th>Acesso</th><th>Ações</th></tr></thead>
       <tbody>{accounts.map(account=><tr key={account.id}>
         <td data-label="Perfil"><strong>{account.roleName}</strong><small>{account.email}</small></td>
         <td data-label="Acesso">{account.enabled?"Ativo":"Não configurado"}</td>
-        <td data-label="Ações">{account.id==="u-desenvolvedor"?<span className="muted">Conta principal</span>:<div className="form-actions">
-          <button className="ghost-button" type="button" disabled={busy} onClick={()=>void act(account,"rotate")}>{account.enabled?"Gerar nova senha":"Criar acesso"}</button>
-          {account.enabled&&<button className="ghost-button" type="button" disabled={busy} onClick={()=>void act(account,"disable")}>Desativar</button>}
-        </div>}</td>
+        <td data-label="Ações"><div className="form-actions">
+          <button className="ghost-button" type="button" disabled={busy} onClick={()=>open(account)}>{account.enabled?"Alterar senha":"Criar acesso"}</button>
+          {account.id!=="u-desenvolvedor"&&account.enabled&&<button className="ghost-button" type="button" disabled={busy} onClick={()=>void disable(account)}>Desativar</button>}
+        </div></td>
       </tr>)}</tbody></table></div>
+    {selected&&<form className="password-change-form" onSubmit={changePassword}>
+      <h3>Alterar senha · {selected.roleName}</h3>
+      <p className="muted">{selected.email}</p>
+      {selected.id==="u-desenvolvedor"&&<label>Senha atual do desenvolvedor<input type="password" autoComplete="current-password" value={current} disabled={busy} required onChange={e=>setCurrent(e.target.value)} /></label>}
+      <div className="form-grid">
+        <label>Nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={newPassword} minLength={passwordMinimum} maxLength={256} disabled={busy} required onChange={e=>setNewPassword(e.target.value)} /></label>
+        <label>Confirmar nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={repeatPassword} minLength={passwordMinimum} maxLength={256} disabled={busy} required onChange={e=>setRepeatPassword(e.target.value)} /></label>
+      </div>
+      <small className="muted">Pelo menos 15 caracteres. Prefira uma frase longa ou gere uma senha aleatória. A senha atual nunca é exibida.</small>
+      <div className="form-actions">
+        <button className="ghost-button" type="button" disabled={busy} onClick={()=>setVisible(v=>!v)}>{visible?"Ocultar senha":"Ver nova senha"}</button>
+        <button className="ghost-button" type="button" disabled={busy} onClick={generate}>Gerar senha segura</button>
+        <button className="primary-button" type="submit" disabled={busy}>{busy?"Salvando…":"Salvar nova senha"}</button>
+        <button className="ghost-button" type="button" disabled={busy} onClick={clearForm}>Cancelar</button>
+      </div>
+    </form>}
   </section>;
 }
 
@@ -1964,7 +2014,7 @@ function UsersAdminPage({
     event.preventDefault();
     if (!form.name.trim() || !form.email.trim()) return;
     if (!checkEdit(editingUser, users)) return;
-    if (form.loginEnabled || profileFor(form.email) || users.some(u => u.id !== editingId && u.email.toLowerCase() === form.email.trim().toLowerCase())) {
+    if (form.loginEnabled || reservedProfile(form.email) || users.some(u => u.id !== editingId && u.email.toLowerCase() === form.email.trim().toLowerCase())) {
       window.alert("Este e-mail já está cadastrado ou pertence a uma conta geral.");
       return;
     }

@@ -1,5 +1,5 @@
 import { decodeSection, mayWrite, sectionEnabled, profileFor, profiles, sectionsFor, type Section, type Version, type PortalUser } from "../src/portal.ts";
-import { equalHash, hash, newCredential, passwordHash, randomSecret } from "./auth.ts";
+import { hash, newCredential, randomSecret, passwordParameters, verifyPassword, credentialFromProof } from "./auth.ts";
 
 interface Env { DB: D1Database; ASSETS: Fetcher }
 type Account = { id: string; email: string; salt: string; password_hash: string; enabled: number };
@@ -7,7 +7,7 @@ type SectionRow = { section: Section; content: string; revision: number };
 type Session = { uid: string; email: string; profile: PortalUser; tokenHash: string };
 const COOKIE = "__Host-portal62";
 const SESSION_MS = 12*60*60*1000;
-const noStore = { "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff", "Referrer-Policy":"same-origin" };
+const noStore = { "Cache-Control":"private, no-store", "X-Content-Type-Options":"nosniff", "Referrer-Policy":"same-origin" };
 const json = (data:unknown,status=200,extra:HeadersInit={}) => Response.json(data,{status,headers:{...noStore,...extra}});
 const err = (message:string,status:number,code?:string) => json({error:message,code},status);
 const publicSession = (session:Session) => ({uid:session.uid,email:session.email});
@@ -55,8 +55,7 @@ async function login(req:Request,env:Env) {
   if(!profile) return err("E-mail ou senha incorretos.",401);
   if(await limited(env,"account:"+profile.id,30,10*60000)) return err("Muitas tentativas. Aguarde alguns minutos.",429,"rate-limited");
   const account=await env.DB.prepare("SELECT id,email,salt,password_hash,enabled FROM accounts WHERE id=? AND email=?").bind(profile.id,email).first<Account>();
-  const computed=await passwordHash(account?.salt||"00000000000000000000000000000000",password);
-  if(!account||!account.enabled||!equalHash(account.password_hash,computed)) return err("E-mail ou senha incorretos.",401);
+  if(!account||!account.enabled||!await verifyPassword(account,password,input.scheme)) return err("E-mail ou senha incorretos.",401);
   const token=randomSecret(32), tokenHash=await hash(token);
   // Confirm the credential was not rotated between validation and session creation.
   const now=Date.now();
@@ -67,6 +66,18 @@ async function login(req:Request,env:Env) {
   await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
   await env.DB.prepare("DELETE FROM login_limits WHERE key=?").bind("account:"+profile.id).run();
   return json({user:{uid:account.id,email:account.email}},200,{"Set-Cookie":cookie(token)});
+}
+async function loginParameters(req:Request,env:Env) {
+  let input:Record<string,unknown>;
+  try{input=await body(req,4096);}catch{return err("Dados inválidos.",400);}
+  if(typeof input.email!=="string"||input.email.length>254)return err("Dados inválidos.",400);
+  const ip=req.headers.get("CF-Connecting-IP")||"local";
+  if(await limited(env,"params:"+await hash(ip),100,5*60000))return err("Muitas tentativas. Aguarde alguns minutos.",429,"rate-limited");
+  const profile=profileFor(input.email);
+  const account=profile?await env.DB.prepare("SELECT password_hash FROM accounts WHERE id=? AND enabled=1").bind(profile.id).first<{password_hash:string}>():null;
+  // Existing legacy keys need no client KDF. Unknown and disabled profiles
+  // receive a dummy salt, never a reusable credential.
+  return json(account?passwordParameters(account.password_hash):{scheme:"pbkdf2-v2",salt:randomSecret(16)});
 }
 async function sections(env:Env,session:Session) {
   const allowed=sectionsFor(session.profile);
@@ -115,11 +126,41 @@ async function access(req:Request,env:Env,session:Session) {
   if(req.method!=="POST")return err("Método não permitido.",405);
   let input:Record<string,unknown>;try{input=await body(req,4096);}catch{return err("Dados inválidos.",400);}
   const profile=profiles.find(p=>p.id===input.id);
-  if(!profile||profile.id===session.uid)return err("O acesso do desenvolvedor é recuperado fora do painel.",400);
+  if(!profile)return err("Perfil indisponível.",400);
   if(input.action==="disable") {
+    if(profile.id===session.uid)return err("A conta principal não pode ser desativada pelo painel.",400);
     await env.DB.batch([env.DB.prepare("UPDATE accounts SET enabled=0,updated_at=? WHERE id=?").bind(Date.now(),profile.id),env.DB.prepare("DELETE FROM sessions WHERE account_id=?").bind(profile.id)]);
     return json({ok:true});
   }
+  if(input.action==="set") {
+    if(typeof input.clientSalt!=="string"||!/^[a-f0-9]{32}$/.test(input.clientSalt)||
+       typeof input.proof!=="string"||!/^[a-f0-9]{64}$/.test(input.proof))return err("Nova senha inválida.",400);
+    const credential=await credentialFromProof(input.clientSalt,input.proof);
+    const now=Date.now();
+    if(profile.id===session.uid) {
+      if(await limited(env,"change:"+session.uid,8,5*60000))return err("Muitas tentativas. Aguarde alguns minutos.",429,"rate-limited");
+      const current=input.current as {password?:unknown;scheme?:unknown}|undefined;
+      if(!current||typeof current.password!=="string"||current.password.length>256)return err("Informe a senha atual da conta principal.",400);
+      const account=await env.DB.prepare("SELECT id,email,salt,password_hash,enabled FROM accounts WHERE id=? AND enabled=1").bind(session.uid).first<Account>();
+      if(!account||!await verifyPassword(account,current.password.trim(),current.scheme))return err("Senha atual incorreta.",400,"wrong-password");
+      const results=await env.DB.batch([
+        env.DB.prepare("UPDATE accounts SET salt=?,password_hash=?,updated_at=? WHERE id=? AND enabled=1 AND password_hash=? AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND account_id=? AND expires_at>?)")
+          .bind(credential.salt,credential.password_hash,now,profile.id,account.password_hash,session.tokenHash,session.uid,now),
+        env.DB.prepare("DELETE FROM sessions WHERE account_id=? AND token_hash<>? AND EXISTS(SELECT 1 FROM accounts WHERE id=? AND password_hash=?)").bind(profile.id,session.tokenHash,profile.id,credential.password_hash)
+      ]);
+      if(Number(results[0]?.meta?.changes)!==1)return err("O acesso mudou. Confira e tente novamente.",409);
+      await env.DB.prepare("DELETE FROM login_limits WHERE key=?").bind("change:"+session.uid).run();
+    }else {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO accounts(id,email,salt,password_hash,enabled,updated_at) VALUES(?,?,?,?,1,?)
+          ON CONFLICT(id) DO UPDATE SET email=excluded.email,salt=excluded.salt,password_hash=excluded.password_hash,enabled=1,updated_at=excluded.updated_at`)
+          .bind(profile.id,profile.email,credential.salt,credential.password_hash,now),
+        env.DB.prepare("DELETE FROM sessions WHERE account_id=?").bind(profile.id)
+      ]);
+    }
+    return json({ok:true,email:profile.email});
+  }
+  if(profile.id===session.uid)return err("Para alterar a senha da conta principal, informe a senha atual.",400);
   if(input.action!=="rotate")return err("Ação inválida.",400);
   const {password,salt,password_hash}=await newCredential();
   await env.DB.batch([env.DB.prepare(`INSERT INTO accounts(id,email,salt,password_hash,enabled,updated_at) VALUES(?,?,?,?,1,?)
@@ -133,6 +174,7 @@ async function api(req:Request,env:Env,path:string) {
     const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM portal_sections WHERE owner_uid=''").first<{count:number}>();
     return row?.count===4?json({ok:true,storage:"cloudflare-d1"}):err("Banco ainda não inicializado.",503);
   }
+  if(path==="/api/login-parameters"&&req.method==="POST")return loginParameters(req,env);
   if(path==="/api/login"&&req.method==="POST")return login(req,env);
   const session=await sessionFor(req,env);
   if(path==="/api/session"&&req.method==="GET")return json({user:session?publicSession(session):null});

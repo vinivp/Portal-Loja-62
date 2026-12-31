@@ -1,3 +1,4 @@
+import { makePasswordProof, newPasswordSalt, passwordMinimum, type PasswordParameters } from "./password";
 import type { Section, Version } from "./portal";
 
 export type PortalSession = {uid:string;email:string};
@@ -28,8 +29,13 @@ export async function loadSections(){
 export async function saveSection(section:Section,expected:Version,content:string) {
   return (await request<{version:Version}>("sections/"+section,"PUT",{expected,content})).version;
 }
+async function loginProof(email:string,password:string){
+  const params=await request<PasswordParameters>("login-parameters","POST",{email});
+  return makePasswordProof(password,params);
+}
 export async function signInPortal(email:string,password:string){
-  const result=await request<{user:PortalSession}>("login","POST",{email,password});
+  const proof=await loginProof(email,password);
+  const result=await request<{user:PortalSession}>("login","POST",{email,...proof});
   emit(result.user);
 }
 export async function signOutPortal(){
@@ -56,3 +62,12 @@ export function subscribePortalAuth(callback:(user:PortalSession|null)=>void,onE
 }
 export async function listAccessAccounts(){return (await request<{accounts:AccessAccount[]}>("access")).accounts;}
 export async function changeAccess(id:string,action:"rotate"|"disable"){return request<{ok:boolean;password?:string;email?:string}>("access","POST",{id,action});}
+
+export async function setAccessPassword(account:AccessAccount,password:string,currentPassword?:string){
+  const trimmed=password.trim();
+  if(trimmed.length<passwordMinimum||trimmed.length>256)throw Error("Use uma senha com 15 a 256 caracteres.");
+  const clientSalt=newPasswordSalt();
+  const {password:proof}=await makePasswordProof(trimmed,{scheme:"pbkdf2-v2",salt:clientSalt});
+  const current=currentPassword===undefined?undefined:await loginProof(account.email,currentPassword);
+  return request<{ok:boolean;email:string}>("access","POST",{id:account.id,action:"set",clientSalt,proof,current});
+}

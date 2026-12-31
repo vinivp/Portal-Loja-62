@@ -66,7 +66,7 @@ export type PortalData = {
 };
 
 // Os perfis gerais são contas institucionais. O servidor Cloudflare verifica o ID e a sessão de cada uma.
-export const profiles: PortalUser[] = [
+const institutionalProfiles: PortalUser[] = [
   {
     id: "u-desenvolvedor",
     name: "Desenvolvedor",
@@ -109,12 +109,18 @@ export const profiles: PortalUser[] = [
   },
 ];
 
+// Gerência e Líder desativados: identidades históricas permanecem reservadas,
+// mas não autenticam nem aparecem no painel de acessos.
+export const profiles= institutionalProfiles.filter(p=>p.id==="u-desenvolvedor" || p.id==="u-colaborador");
 export function profileFor(email?: string | null) {
   return profiles.find((profile) => profile.email === email?.trim().toLowerCase());
 }
+export function reservedProfile(email?: string | null,id?: string) {
+  return institutionalProfiles.some(p=>p.email===email?.trim().toLowerCase() || p.id===id);
+}
 
 export function internalUsers(users: PortalUser[]) {
-  return users.filter((u) => !u.loginEnabled && !profileFor(u.email) && !profiles.some((p) => p.id === u.id));
+  return users.filter((u) => !u.loginEnabled && !reservedProfile(u.email,u.id));
 }
 
 export function mergeDays(current: MenuDay[], incoming: MenuDay[]) {
@@ -214,8 +220,8 @@ function validBoard(v: RecordValue, section: Section) {
 
 function validInternal(v: RecordValue) {
   return knownKeys(v, 'id name email roleName permission sector shift loginEnabled') &&
-    v.loginEnabled === false && !profiles.some(p => p.id === v.id) &&
-    str(v.name, 250, 1) && str(v.email, 254, 1) && !profileFor(v.email) && str(v.sector) &&
+    v.loginEnabled === false && !reservedProfile(null,v.id as string) &&
+    str(v.name, 250, 1) && str(v.email, 254, 1) && !reservedProfile(v.email) && str(v.sector) &&
     ['Gerência', 'Desenvolvedor', 'Lider', 'Colaborador'].includes(String(v.roleName)) &&
     ['Admin', 'Lider', 'Usuário'].includes(String(v.permission)) &&
     ['Manhã', 'Tarde', 'Noite'].includes(String(v.shift));
