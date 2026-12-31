@@ -17,8 +17,8 @@ test("perfis gerais têm permissões fixas e nenhum campo de senha", () => {
     assert.ok(!("password" in p));
     const admin = ["Desenvolvedor", "Gerência"].includes(p.roleName);
     assert.equal(sectionsFor(p).includes("users"), admin);
-    for (const key of ["users", "birthdays"]) assert.equal(mayWrite(p, key), admin);
-    for (const key of ["menus", "vacations"]) {
+    for (const key of ["users"]) assert.equal(mayWrite(p, key), admin);
+    for (const key of ["menus", "vacations", "birthdays"]) {
       assert.equal(sectionEnabled(key), false);
       assert.equal(mayWrite(p, key), false);
       assert.equal(sectionsFor(p).includes(key), false);

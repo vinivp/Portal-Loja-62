@@ -43,10 +43,10 @@ test("D1 fresh start is empty, database health works without leaking private dat
  assert.equal((await f.send("/api/login",{method:"POST",body:a,site:"https://bad.test"})).status,403);
  const c=await f.login(a);
  const {sections}=await (await f.send("/api/sections",{cookie:c})).json();
- assert.deepEqual(Object.keys(sections).sort(),["birthdays","note","users"]);
+ assert.deepEqual(Object.keys(sections).sort(),["note","users"]);
  assert.deepEqual(sections.note,{content:null,revision:0});
- for(const key of ["birthdays","users"])assert.deepEqual(sections[key],{content:"[]",revision:0});
- for(const key of ["menus","vacations"]) assert.equal(sections[key],undefined);
+ for(const key of ["users"])assert.deepEqual(sections[key],{content:"[]",revision:0});
+ for(const key of ["menus","vacations","birthdays"]) assert.equal(sections[key],undefined);
  const row=f.sql.prepare("SELECT * FROM accounts").get();
  assert.notEqual(row.password_hash,a.password);
  assert.equal(await passwordHash(row.salt,a.password),row.password_hash);
@@ -60,11 +60,11 @@ test("roles enforced on server; notes isolated; version conflict is atomic",asyn
  assert.equal((await put("birthdays",cb,{content:"[]",revision:0},"[]")).status,403);
  assert.equal((await put("users",cb,{content:"[]",revision:0},"[]")).status,403);
  assert.equal((await f.send("/api/access",{cookie:cb})).status,403);
- assert.equal((await put("birthdays",ca,{content:"[]",revision:0},"{}")).status,400);
+ assert.equal((await put("users",ca,{content:"[]",revision:0},"{}")).status,400);
  assert.equal((await put("note",ca,{content:null,revision:0},"nota A")).status,200);
  assert.equal((await put("note",cb,{content:null,revision:0},"nota B")).status,200);
  const [va,vb]=await Promise.all([f.send("/api/sections",{cookie:ca}),f.send("/api/sections",{cookie:cb})].map(async x=>(await (await x).json()).sections));
- assert.equal(va.note.content,"nota A");assert.equal(vb.note.content,"nota B");assert.equal(vb.users,undefined);
+ assert.equal(va.note.content,"nota A");assert.equal(vb.note.content,"nota B");assert.equal(vb.users,undefined);assert.deepEqual(Object.keys(vb),["note"]);
  const sameBase=va.note;
  const results=await Promise.all([put("note",ca,sameBase,"alteração 1"),put("note",ca,sameBase,"alteração 2")]);
  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
@@ -104,7 +104,7 @@ test("login throttles abusive IP, and session expiry is enforced",async t=>{
 test("disabled modules remain in D1, but do not expose or modify their data",async t=>{
  const f=fixture(t),a=await f.seed(0),c=await f.login(a);
  const original=JSON.stringify([{id:"legacy-data",title:"Preservado"}]);
- for(const key of ["menus","vacations"]){
+ for(const key of ["menus","vacations","birthdays"]){
   f.sql.prepare("UPDATE portal_sections SET content=?,revision=7 WHERE section=? AND owner_uid=''").run(original,key);
   const request=await f.send("/api/sections/"+key,{method:"PUT",cookie:c,body:{expected:{content:original,revision:7},content:"[]"}});
   assert.equal(request.status,403);
@@ -112,6 +112,6 @@ test("disabled modules remain in D1, but do not expose or modify their data",asy
   assert.deepEqual({...f.sql.prepare("SELECT content,revision FROM portal_sections WHERE section=?").get(key)},{content:original,revision:7});
  }
  const {sections}=await (await f.send("/api/sections",{cookie:c})).json();
- assert.equal(sections.menus,undefined);assert.equal(sections.vacations,undefined);assert.ok(sections.birthdays);
+ assert.equal(sections.menus,undefined);assert.equal(sections.vacations,undefined);assert.equal(sections.birthdays,undefined);assert.ok(sections.users);
  assert.equal((await f.send("/api/health")).status,200);
 });

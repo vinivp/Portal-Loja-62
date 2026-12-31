@@ -71,9 +71,9 @@ async function login(req:Request,env:Env) {
 async function sections(env:Env,session:Session) {
   const allowed=sectionsFor(session.profile);
   const shared=allowed.filter(key=>key!=="note");
-  const placeholders=shared.map(()=>"?").join(",");
+  const sharedClause=shared.length ? `(owner_uid='' AND section IN (${shared.map(()=>"?").join(",")}))` : "0";
   const all=await env.DB.prepare(`SELECT section,content,revision FROM portal_sections WHERE
-     (owner_uid='' AND section IN (${placeholders})) OR (section='note' AND owner_uid=?)`).bind(...shared,session.uid).all<SectionRow>();
+     ${sharedClause} OR (section='note' AND owner_uid=?)`).bind(...shared,session.uid).all<SectionRow>();
   const result:Partial<Record<Section,Version>>={};
   for(const row of all.results) result[row.section]={content:row.content,revision:row.revision};
   if(!result.note) result.note={content:null,revision:0};

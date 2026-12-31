@@ -64,6 +64,7 @@ type PageKey =
 function pageEnabled(page: PageKey): boolean {
   if (page === "vacations" || page === "admin-vacations") return portalModules.vacations;
   if (page === "menu" || page === "admin-menu") return portalModules.menus;
+  if (page === "birthdays" || page === "admin-birthdays") return portalModules.birthdays;
   return true;
 }
 
@@ -531,8 +532,10 @@ function PortalShell({
         <nav>
           <span className="nav-title">Área de trabalho</span>
           {generalItems.map(renderNavItem)}
-          <span className="nav-title">Recursos de apoio</span>
-          {teamItems.filter(item => item.type !== "page" || pageEnabled(item.key)).map(renderNavItem)}
+          {teamItems.some(item => item.type !== "page" || pageEnabled(item.key)) && <>
+            <span className="nav-title">Recursos de apoio</span>
+            {teamItems.filter(item => item.type !== "page" || pageEnabled(item.key)).map(renderNavItem)}
+          </>}
           <span className="nav-title">Sistemas externos</span>
           {systemLinks.map(renderNavItem)}
 
@@ -689,10 +692,11 @@ function Dashboard({
           <span><Calculator /></span><strong>Calculadora de ponto</strong><p>Calcule horários, intervalos e saída do turno.</p>
         </button>
       </section>
+      {Object.values(portalModules).some(Boolean) && <>
       <h2 className="support-heading">Recursos de apoio</h2>
       <div className="stats-grid support-stats">
         {portalModules.vacations && <StatCard icon={<CalendarRange size={22} />} label={activeVacationCount === 1 ? "pessoa de férias pelo calendário" : "pessoas de férias pelo calendário"} value={`${activeVacationCount}`} />}
-        <StatCard icon={<Cake size={22} />} label={monthBirthdayCount === 1 ? "aniversário neste mês" : "aniversários neste mês"} value={`${monthBirthdayCount}`} tone="yellow" />
+        {portalModules.birthdays && <StatCard icon={<Cake size={22} />} label={monthBirthdayCount === 1 ? "aniversário neste mês" : "aniversários neste mês"} value={`${monthBirthdayCount}`} tone="yellow" />}
         {portalModules.menus && <StatCard icon={<Utensils size={22} />} label={menuCountLabel} value={`${monthMenuCount}`} tone="green" />}
         <StatCard icon={<ShieldCheck size={22} />} label="nível de permissão" value={user.permission} tone="red" />
       </div>
@@ -706,6 +710,7 @@ function Dashboard({
             </button>
           ))}
       </section>
+      </>}
     </>
   );
 }

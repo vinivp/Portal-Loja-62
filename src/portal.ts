@@ -144,13 +144,14 @@ export function storagePath(section: Section, uid: string): [string, string] {
 }
 
 // Temporarily disabled modules are preserved in D1 and can be re-enabled here.
-export const portalModules: Record<"vacations" | "menus", boolean> = {
+export const portalModules: Record<"vacations" | "menus" | "birthdays", boolean> = {
   vacations: false,
   menus: false,
+  birthdays: false,
 };
 
 export function sectionEnabled(section: Section): boolean {
-  return section !== "vacations" && section !== "menus" || portalModules[section];
+  return section !== "vacations" && section !== "menus" && section !== "birthdays" || portalModules[section];
 }
 
 export function sectionsFor(profile: PortalUser): Section[] {
