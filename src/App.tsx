@@ -41,7 +41,7 @@ import type {
 import { usePortal, type StateUpdate, type SyncStatus } from "./usePortal";
 import { calculateShift, currentVacations, storeDate, shiftOptions, type ShiftMinutes } from "./rotina";
 import { PosterOrderTool } from "./PosterOrderTool";
-import { generatePassword, passwordMinimum } from "./password";
+import { generatePassword, recommendedPasswordLength } from "./password";
 import { readMenuPdf } from "./readMenuPdf";
 import { formatMenuItemCase, PDF_MENU_ITEMS_PER_DAY, type ParsedPdfMenu } from "./menuPdf";
 import "./App.css";
@@ -1922,11 +1922,12 @@ function AccessManagement(){
     event.preventDefault();
     if(!selected || busy)return;
     const password=newPassword.trim();
-    if(password.length<passwordMinimum||password.length>256){setError("Use uma senha ou frase com pelo menos 15 caracteres.");return;}
+    if(!password){setError("Informe uma senha que não esteja vazia.");return;}
     if(password!==repeatPassword.trim()){setError("As senhas não coincidem.");return;}
     const own=selected.id==="u-desenvolvedor";
     if(own&&!current.trim()){setError("Informe a senha atual do desenvolvedor.");return;}
-    if(!window.confirm(own?"Alterar sua senha? Guarde a nova senha. As outras sessões serão encerradas.":"Alterar a senha deste perfil? A senha e as sessões anteriores deixarão de funcionar."))return;
+    const warning=password.length<recommendedPasswordLength?"A senha está curta e pode ser mais fácil de descobrir. ":"";
+    if(!window.confirm(warning+(own?"Alterar sua senha? Guarde a nova senha. As outras sessões serão encerradas.":"Alterar a senha deste perfil? A senha e as sessões anteriores deixarão de funcionar.")))return;
     setBusy(true);setError("");setCredential(null);setSaved("");
     try{
       await setAccessPassword(selected,password,own?current:undefined);
@@ -1972,10 +1973,11 @@ function AccessManagement(){
       <p className="muted">{selected.email}</p>
       {selected.id==="u-desenvolvedor"&&<label>Senha atual do desenvolvedor<input type="password" autoComplete="current-password" value={current} disabled={busy} required onChange={e=>setCurrent(e.target.value)} /></label>}
       <div className="form-grid">
-        <label>Nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={newPassword} minLength={passwordMinimum} maxLength={256} disabled={busy} required onChange={e=>setNewPassword(e.target.value)} /></label>
-        <label>Confirmar nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={repeatPassword} minLength={passwordMinimum} maxLength={256} disabled={busy} required onChange={e=>setRepeatPassword(e.target.value)} /></label>
+        <label>Nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={newPassword} disabled={busy} required onChange={e=>setNewPassword(e.target.value)} /></label>
+        <label>Confirmar nova senha<input type={visible?"text":"password"} autoComplete="new-password" value={repeatPassword} disabled={busy} required onChange={e=>setRepeatPassword(e.target.value)} /></label>
       </div>
-      <small className="muted">Pelo menos 15 caracteres. Prefira uma frase longa ou gere uma senha aleatória. A senha atual nunca é exibida.</small>
+      {newPassword.trim()&&newPassword.trim().length<recommendedPasswordLength&&<small className="muted">Atenção: senhas curtas são mais fáceis de descobrir.</small>}
+      <small className="muted">Não há limite fixo de caracteres. Recomendamos uma senha longa ou gerada automaticamente. A senha atual nunca é exibida.</small>
       <div className="form-actions">
         <button className="ghost-button" type="button" disabled={busy} onClick={()=>setVisible(v=>!v)}>{visible?"Ocultar senha":"Ver nova senha"}</button>
         <button className="ghost-button" type="button" disabled={busy} onClick={generate}>Gerar senha segura</button>

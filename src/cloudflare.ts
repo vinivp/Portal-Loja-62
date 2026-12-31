@@ -1,4 +1,4 @@
-import { makePasswordProof, newPasswordSalt, passwordMinimum, type PasswordParameters } from "./password";
+import { makePasswordProof, newPasswordSalt, type PasswordParameters } from "./password";
 import type { Section, Version } from "./portal";
 
 export type PortalSession = {uid:string;email:string};
@@ -65,7 +65,7 @@ export async function changeAccess(id:string,action:"rotate"|"disable"){return r
 
 export async function setAccessPassword(account:AccessAccount,password:string,currentPassword?:string){
   const trimmed=password.trim();
-  if(trimmed.length<passwordMinimum||trimmed.length>256)throw Error("Use uma senha com 15 a 256 caracteres.");
+  if(!trimmed)throw Error("Informe uma senha que não esteja vazia.");
   const clientSalt=newPasswordSalt();
   const {password:proof}=await makePasswordProof(trimmed,{scheme:"pbkdf2-v2",salt:clientSalt});
   const current=currentPassword===undefined?undefined:await loginProof(account.email,currentPassword);

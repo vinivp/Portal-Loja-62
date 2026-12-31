@@ -2,7 +2,7 @@
 // The proof is a password-equivalent secret; send only over HTTPS.
 export type PasswordParameters = { scheme: "legacy" } | { scheme: "pbkdf2-v2"; salt: string };
 export type PasswordProof = { scheme: "legacy" | "pbkdf2-v2"; password: string };
-export const passwordMinimum = 15;
+export const recommendedPasswordLength = 15;
 const hex = (bytes: Uint8Array) => Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 export function generatePassword() {
   const alphabet="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
