@@ -1715,14 +1715,13 @@ function CartazistaNotes({ note, draft, setDraft, onSave }: NotesProps) {
 }
 
 function CartazistaPage({
-  setActivePage, notes, uid, tab, setTab, canOpenApex,
+  setActivePage, notes, uid, tab, setTab,
 }: {
   setActivePage: (page: PageKey) => void;
   notes: NotesProps;
   uid: string;
   tab: CartazistaTab;
   setTab: (value: CartazistaTab) => void;
-  canOpenApex: boolean;
 }) {
 
   return (
@@ -1755,7 +1754,7 @@ function CartazistaPage({
             <strong>Bloco de Anotações</strong>
             <span>Anotações salvas no portal.</span>
           </button>
-          {cartazistaExternalTools.filter(tool => tool.id !== "apex" || canOpenApex).map((tool) => (
+          {cartazistaExternalTools.filter(tool => tool.id === "smarket" || tool.id === "adobe").map((tool) => (
             <a className="cartazista-tool" href={tool.href} key={tool.title} target="_blank" rel="noreferrer">
               {tool.renderIcon(21)}
               <strong>{tool.title}</strong>
@@ -2175,7 +2174,6 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
         uid={uid}
         tab={tab}
         setTab={setTab}
-        canOpenApex={hasLeaderAccess(user)}
         notes={{ note, draft, setDraft, onSave: text => write("note", text) }}
       />
     ),
