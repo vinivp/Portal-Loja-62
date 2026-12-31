@@ -39,7 +39,7 @@ import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
 } from "./portal";
 import { usePortal, type StateUpdate, type SyncStatus } from "./usePortal";
-import { calculateShift, currentVacations, storeDate } from "./rotina";
+import { calculateShift, currentVacations, storeDate, shiftOptions, type ShiftMinutes } from "./rotina";
 import { PosterOrderTool } from "./PosterOrderTool";
 import { readMenuPdf } from "./readMenuPdf";
 import { formatMenuItemCase, PDF_MENU_ITEMS_PER_DAY, type ParsedPdfMenu } from "./menuPdf";
@@ -1748,7 +1748,7 @@ function CartazistaPage({
           <button className="cartazista-tool" type="button" onClick={() => setActivePage("calculators")}>
             <Calculator size={23} />
             <strong>Calculadora de Ponto</strong>
-            <span>Jornadas 7h20 e 8h48.</span>
+            <span>Jornadas 7h20, 8h, 8h24 e 8h48.</span>
           </button>
           <button className="cartazista-tool" type="button" onClick={() => setTab("notes")}>
             <NotebookPen size={23} />
@@ -1775,8 +1775,8 @@ function CartazistaPage({
 }
 
 function CalculatorsPage() {
-  const [mode, setMode] = useState<"7h20" | "8h48">("8h48");
-  const targetMinutes = mode === "7h20" ? 440 : 528;
+  const [targetMinutes, setTargetMinutes] = useState<ShiftMinutes>(528);
+  const label = shiftOptions.find(option => option.minutes === targetMinutes)!.label;
 
   return (
     <>
@@ -1785,15 +1785,14 @@ function CalculatorsPage() {
         title="Calculadoras de Ponto"
         subtitle="Calcule os horários da jornada, inclusive quando o turno passa da meia-noite."
       />
-      <div className="segmented">
-        <button aria-pressed={mode === "7h20"} className={mode === "7h20" ? "active" : ""} type="button" onClick={() => setMode("7h20")}>
-          7h20m
-        </button>
-        <button aria-pressed={mode === "8h48"} className={mode === "8h48" ? "active" : ""} type="button" onClick={() => setMode("8h48")}>
-          8h48m
-        </button>
+      <div className="segmented shift-options" role="group" aria-label="Jornada de trabalho">
+        {shiftOptions.map(option => (
+          <button key={option.minutes} aria-pressed={targetMinutes === option.minutes} className={targetMinutes === option.minutes ? "active" : ""} type="button" onClick={() => setTargetMinutes(option.minutes)}>
+            {option.label}
+          </button>
+        ))}
       </div>
-      <PointCalculator targetMinutes={targetMinutes} title={`Calculadora ${mode}`} />
+      <PointCalculator targetMinutes={targetMinutes} title={`Calculadora ${label}`} />
     </>
   );
 }
@@ -1802,7 +1801,7 @@ function dayLabel(days: number) {
   return days === 0 ? "Mesmo dia" : days === 1 ? "Dia seguinte" : `+${days} dias`;
 }
 
-function PointCalculator({ targetMinutes, title }: { targetMinutes: 440 | 528; title: string }) {
+function PointCalculator({ targetMinutes, title }: { targetMinutes: ShiftMinutes; title: string }) {
   const [entry, setEntry] = useState("08:00");
   const [lunchOut, setLunchOut] = useState("12:00");
   const [lunchMinutes, setLunchMinutes] = useState(70);

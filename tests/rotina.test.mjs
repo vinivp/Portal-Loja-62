@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateShift, currentVacations, storeDate } from "../src/rotina.ts";
+import { calculateShift, currentVacations, storeDate, shiftOptions } from "../src/rotina.ts";
 
 test("a data da loja muda à meia-noite de São Paulo mesmo em outro fuso", () => {
   assert.deepEqual(storeDate(new Date("2027-01-01T02:59:59Z")), { iso: "2026-12-31", year: 2026, month: 11, day: 31 });
@@ -40,4 +40,20 @@ test("o intervalo aceita os limites de 2h e 6h e recusa horas inválidas", () =>
   for (const time of ["21:59", "22:00", "23:59", "04:01"]) assert.equal(calculateShift("22:00", time, 60, 440).kind, "error");
   for (const time of ["", "24:00", "11:60"]) assert.equal(calculateShift("08:00", time, 60, 440), null);
   assert.equal(calculateShift("08:00", "12:00", 0, 528).kind, "error");
+});
+
+test("inclui as quatro jornadas e calcula 8h e 8h24m com pausa e descanso", () => {
+  assert.deepEqual(shiftOptions.map(o=>o.minutes), [440,480,504,528]);
+  assert.deepEqual(calculateShift("08:00","12:00",70,480), {
+    kind:"ok",lunchReturn:{time:"13:10",days:0},finalOut:{time:"17:10",days:0},
+    nextAllowed:{time:"04:10",days:1},worked:"8h00m",
+  });
+  assert.deepEqual(calculateShift("08:00","12:00",70,504), {
+    kind:"ok",lunchReturn:{time:"13:10",days:0},finalOut:{time:"17:34",days:0},
+    nextAllowed:{time:"04:34",days:1},worked:"8h24m",
+  });
+  assert.deepEqual(calculateShift("22:00","02:00",60,480).finalOut,{time:"07:00",days:1});
+  const night=calculateShift("22:00","02:00",60,504);
+  assert.deepEqual(night.finalOut,{time:"07:24",days:1});
+  assert.deepEqual(night.nextAllowed,{time:"18:24",days:1});
 });

@@ -1605,3 +1605,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 /* With support modules deactivated, avoid leaving empty dashboard columns. */
 .support-stats { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
 .dashboard-grid { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); }
+
+/* Four jornada options stay accessible on narrow mobile screens. */
+.shift-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:min(100%,480px); }
+.shift-options button { min-width:0; padding:8px 3px; }

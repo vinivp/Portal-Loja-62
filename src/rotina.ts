@@ -32,7 +32,16 @@ function clock(total: number) {
   };
 }
 
-export function calculateShift(entry: string, meal: string, pause: number, target: 440 | 528) {
+export const shiftOptions = [
+  { minutes: 440, label: "7h20m" },
+  { minutes: 480, label: "8h" },
+  { minutes: 504, label: "8h24m" },
+  { minutes: 528, label: "8h48m" },
+] as const;
+
+export type ShiftMinutes = (typeof shiftOptions)[number]["minutes"];
+
+export function calculateShift(entry: string, meal: string, pause: number, target: ShiftMinutes) {
   const start = minutes(entry);
   const out = minutes(meal);
   if (start === null || out === null) return null;
