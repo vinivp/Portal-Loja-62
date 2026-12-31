@@ -161,8 +161,8 @@
   font-size: 13px;
 }
 
-.sync-banner.firebase,
-.sidebar-sync-status.firebase {
+.sync-banner.cloudflare,
+.sidebar-sync-status.cloudflare {
   background: #e9f8ed;
   border-color: #bde6c8;
   color: #23643a;
@@ -345,13 +345,13 @@
   font-size: 12px;
 }
 
-.sidebar-sync-status.firebase {
+.sidebar-sync-status.cloudflare {
   background: rgba(55, 180, 92, 0.14);
   border-color: rgba(123, 224, 151, 0.34);
   color: #bde9c9;
 }
 
-.sidebar-sync-status.firebase strong {
+.sidebar-sync-status.cloudflare strong {
   color: #effff3;
 }
 

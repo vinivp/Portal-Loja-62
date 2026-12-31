@@ -65,7 +65,7 @@ export type PortalData = {
   note: string;
 };
 
-// Os perfis gerais são contas institucionais. O Firestore verifica o UID de cada uma.
+// Os perfis gerais são contas institucionais. O servidor Cloudflare verifica o ID e a sessão de cada uma.
 export const profiles: PortalUser[] = [
   {
     id: "u-desenvolvedor",
@@ -140,7 +140,7 @@ export function mergeDays(current: MenuDay[], incoming: MenuDay[]) {
 export type Section = keyof PortalData;
 
 export function storagePath(section: Section, uid: string): [string, string] {
-  return section === 'note' ? ['loja62Notas', uid] : ['loja62Painel', section];
+  return section === 'note' ? ['note', uid] : [section, ''];
 }
 
 export function sectionsFor(profile: PortalUser): Section[] {

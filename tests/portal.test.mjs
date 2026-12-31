@@ -33,9 +33,9 @@ test("cadastro administrativo não cria um login", () => {
 });
 
 test("anotações são isoladas por UID e preservam acentos e quebras de linha", () => {
-  assert.deepEqual(storagePath("note", "a"), ["loja62Notas", "a"]);
+  assert.deepEqual(storagePath("note", "a"), ["note", "a"]);
   assert.notDeepEqual(storagePath("note", "a"), storagePath("note", "b"));
-  assert.deepEqual(storagePath("birthdays", "b"), ["loja62Painel", "birthdays"]);
+  assert.deepEqual(storagePath("birthdays", "b"), ["birthdays", ""]);
   assert.equal(decodeSection("note", null), "");
   const text = "  Café\nPão de queijo\n";
   assert.equal(decodeSection("note", encodeSection("note", text)), text);

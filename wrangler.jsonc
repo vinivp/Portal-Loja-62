@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "portal-loja62",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-08-10",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "portal-loja62",
+    "database_id": "e026da43-b911-474f-a83b-a9716bb6d81c",
+    "migrations_dir": "migrations"
+  }]
+}

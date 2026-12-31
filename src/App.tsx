@@ -33,7 +33,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { isFirebaseAuthEnabled, signInFirebaseUser, signOutFirebaseUser, subscribeFirebaseAuth } from "./firebase";
+import { signInPortal, signOutPortal, subscribePortalAuth, listAccessAccounts, changeAccess, type AccessAccount } from "./cloudflare";
 import { editStillCurrent, mergeDays, profileFor, profiles } from "./portal";
 import type {
   BirthdayEntry, MenuDay, MenuMonth, MonthlyBoard, Permission, PortalData, PortalUser, RoleName, VacationEntry,
@@ -272,7 +272,7 @@ function PortalSyncScreen({ error }: { error: string }) {
             <RotateCcw size={17} /> Tentar novamente
           </button>
         )}
-        {error && <button type="button" className="ghost-button" onClick={() => void signOutFirebaseUser()}>Voltar ao login</button>}
+        {error && <button type="button" className="ghost-button" onClick={() => void signOutPortal()}>Voltar ao login</button>}
       </div>
     </main>
   );
@@ -291,16 +291,15 @@ function getLoginErrorMessage(loginError: unknown) {
     typeof loginError === "object" && loginError !== null && "code" in loginError
       ? String((loginError as { code?: unknown }).code)
       : "";
-  const message = loginError instanceof Error ? loginError.message : "";
-  if (code === "auth/too-many-requests" || message.includes("auth/too-many-requests")) {
+  if (code === "rate-limited") {
     return "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
   }
 
-  if (code === "auth/network-request-failed" || message.includes("auth/network-request-failed")) {
-    return "Sem conexão com o Firebase. Verifique a internet e tente novamente.";
+  if (code === "network" || code === "unavailable") {
+    return "Sem conexão com o portal. Verifique a internet e tente novamente.";
   }
 
-  if (code === "auth/user-disabled" || message.includes("auth/user-disabled")) {
+  if (code === "permission-denied") {
     return "Este acesso foi desativado. Fale com o administrador do portal.";
   }
 
@@ -315,11 +314,11 @@ function LoginScreen() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!isFirebaseAuthEnabled || isSubmitting) return;
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setError("");
     try {
-      await signInFirebaseUser(email.trim().toLowerCase(), password);
+      await signInPortal(email.trim().toLowerCase(), password);
     } catch (err) {
       setError(getLoginErrorMessage(err));
     } finally {
@@ -350,9 +349,8 @@ function LoginScreen() {
           Senha
           <input disabled={isSubmitting} value={password} onChange={(event) => setPassword(event.target.value)} type="password" name="password" autoComplete="current-password" required />
         </label>
-        {!isFirebaseAuthEnabled && <div className="form-error" role="alert">Autenticação indisponível neste ambiente.</div>}
         {error && <div role="alert" className="form-error">{error}</div>}
-        <button className="primary-button" type="submit" disabled={!isFirebaseAuthEnabled || isSubmitting}>
+        <button className="primary-button" type="submit" disabled={isSubmitting}>
           <ShieldCheck size={18} /> {isSubmitting ? "Validando..." : "Acessar portal"}
         </button>
         <div className="quick-users">
@@ -1875,10 +1873,52 @@ function ScaleGeneratorPage() {
   );
 }
 
+function AccessManagement(){
+  const [accounts,setAccounts]=useState<AccessAccount[]>([]);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [credential,setCredential]=useState<{email:string;password:string}|null>(null);
+  useEffect(()=>{let alive=true;listAccessAccounts().then(result=>{if(alive)setAccounts(result);}).catch(err=>{if(alive)setError(err.message);});return()=>{alive=false;};},[]);
+  async function act(account:AccessAccount,action:"rotate"|"disable"){
+    if(busy)return;
+    if(!window.confirm(action==="disable"?"Desativar este acesso e encerrar as sessões?":"Gerar uma senha nova para este perfil? A senha anterior e suas sessões deixarão de funcionar."))return;
+    setBusy(true);setError("");setCredential(null);
+    try{
+      const result=await changeAccess(account.id,action);
+      if(result.password&&result.email)setCredential({email:result.email,password:result.password});
+      setAccounts(await listAccessAccounts());
+    }catch(err){setError(err instanceof Error?err.message:"Não foi possível atualizar o acesso.");}
+    finally{setBusy(false);}
+  }
+  return <section className="form-panel">
+    <h2>Gerenciar acessos gerais</h2>
+    <p className="muted">Crie uma senha segura para cada perfil quando precisar. O cadastro interno continua separado do login.</p>
+    {error&&<p role="alert" className="form-error">{error}</p>}
+    {credential&&<div className="notice">
+      <strong>Nova senha (exibida uma única vez)</strong>
+      <p>{credential.email}</p>
+      <input aria-label="Nova senha" readOnly value={credential.password} onFocus={event=>event.target.select()}/>
+      <button className="ghost-button" type="button" onClick={()=>void navigator.clipboard.writeText(credential.password).catch(()=>setError("Selecione e copie a senha manualmente."))}>Copiar senha</button>
+      <button className="ghost-button" type="button" onClick={()=>setCredential(null)}>Ocultar</button>
+    </div>}
+    <div className="table-wrap"><table><thead><tr><th>Perfil</th><th>Acesso</th><th>Ações</th></tr></thead>
+      <tbody>{accounts.map(account=><tr key={account.id}>
+        <td data-label="Perfil"><strong>{account.roleName}</strong><small>{account.email}</small></td>
+        <td data-label="Acesso">{account.enabled?"Ativo":"Não configurado"}</td>
+        <td data-label="Ações">{account.id==="u-desenvolvedor"?<span className="muted">Conta principal</span>:<div className="form-actions">
+          <button className="ghost-button" type="button" disabled={busy} onClick={()=>void act(account,"rotate")}>{account.enabled?"Gerar nova senha":"Criar acesso"}</button>
+          {account.enabled&&<button className="ghost-button" type="button" disabled={busy} onClick={()=>void act(account,"disable")}>Desativar</button>}
+        </div>}</td>
+      </tr>)}</tbody></table></div>
+  </section>;
+}
+
 function UsersAdminPage({
+  owner,
   users,
   setUsers,
 }: {
+  owner: boolean;
   users: PortalUser[];
   setUsers: (value: PortalUser[] | ((current: PortalUser[]) => PortalUser[])) => Promise<boolean>;
 }) {
@@ -1917,7 +1957,8 @@ function UsersAdminPage({
 
   return (
     <>
-      <SectionHeader icon={<UserCog size={18} />} title="Admin Usuários" subtitle="Os acessos gerais são gerenciados pelo Firebase. Cadastros internos não concedem acesso ao portal." />
+      <SectionHeader icon={<UserCog size={18} />} title="Admin Usuários" subtitle="Os acessos gerais são gerenciados no Cloudflare. Cadastros internos não concedem acesso ao portal." />
+      {owner && <AccessManagement />}
       <div className="admin-layout">
         <form className="form-panel" onSubmit={saveUser}>
           <h2>{editingId ? "Editar usuário" : "Cadastrar colaborador"}</h2>
@@ -2026,7 +2067,7 @@ function UsersAdminPage({
                   <td data-label="Turno">{user.shift}</td>
                   <td data-label="Login"><span className={`status-pill ${user.loginEnabled ? "green" : ""}`}>{user.loginEnabled ? "Geral" : "Interno"}</span></td>
                   <td data-label="Ações">
-                    {user.loginEnabled ? <span className="muted">Firebase</span> : <div className="icon-actions">
+                    {user.loginEnabled ? <span className="muted">Conta geral</span> : <div className="icon-actions">
                       <button
                         type="button"
                         onClick={() => {
@@ -2123,7 +2164,7 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
     "admin-vacations": hasAdminAccess(user) ? <VacationPage boards={vacations} setBoards={setVacations} editable /> : null,
     "admin-birthdays": hasAdminAccess(user) ? <BirthdayPage boards={birthdays} setBoards={setBirthdays} editable /> : null,
     "admin-menu": hasAdminAccess(user) ? <MenuPage menus={menus} setMenus={setMenus} editable /> : null,
-    "admin-users": hasAdminAccess(user) ? <UsersAdminPage users={users} setUsers={setUsers} /> : null,
+    "admin-users": hasAdminAccess(user) ? <UsersAdminPage owner={user.roleName==="Desenvolvedor"} users={users} setUsers={setUsers} /> : null,
   };
 
   return (
@@ -2134,7 +2175,7 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
       syncStatus={syncStatus}
       onLogout={() => {
         if (unsaved && !window.confirm("Sair e descartar as alterações não salvas nas anotações?")) return;
-        if (syncStatus.mode !== "connecting") void signOutFirebaseUser().catch(() => window.alert("Não foi possível sair. Tente novamente."));
+        if (syncStatus.mode !== "connecting") void signOutPortal().catch(() => window.alert("Não foi possível sair. Tente novamente."));
       }}
     >
       {unsaved && (activePage !== "cartazista" || tab !== "notes") && (
@@ -2149,14 +2190,10 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
 }
 
 function App() {
-  const [session, setSession] = useState<{ uid: string; email: string | null } | null | undefined>(
-    isFirebaseAuthEnabled ? undefined : null,
-  );
-  useEffect(() => {
-    if (!isFirebaseAuthEnabled) return;
-    return subscribeFirebaseAuth(user => setSession(user ? { uid: user.uid, email: user.email } : null));
-  }, []);
-  if (session === undefined) return <PortalSyncScreen error="" />;
+  const [session, setSession] = useState<{ uid: string; email: string | null } | null | undefined>(undefined);
+  const [authError,setAuthError]=useState("");
+  useEffect(() => subscribePortalAuth(user=>{setSession(user);setAuthError("");},error=>setAuthError(error.message)), []);
+  if (session === undefined) return <PortalSyncScreen error={authError} />;
   if (!session) return <LoginScreen />;
   const user = profileFor(session.email);
   if (!user) return <PortalSyncScreen error="Esta conta não tem acesso ao Portal Loja 62." />;
