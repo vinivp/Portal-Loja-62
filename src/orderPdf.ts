@@ -5,7 +5,7 @@ import { orderConditions, type PosterOrder } from "./poster.ts";
 export function buildOrderDocument(orders: PosterOrder[]) {
   if (!orders.length) return;
   const doc = new jsPDF();
-  doc.setFillColor(15, 35, 49);
+  doc.setFillColor(9, 33, 61);
   doc.rect(0, 0, 210, 30, "F");
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(15);
@@ -19,7 +19,7 @@ export function buildOrderDocument(orders: PosterOrder[]) {
       `R$ ${order.price}`,
       orderConditions(order).join("\n"),
     ]),
-    headStyles: { fillColor: [14, 112, 104] },
+    headStyles: { fillColor: [179, 32, 43] },
     styles: { fontSize: 9, cellPadding: 3 },
     columnStyles: { 3: { cellWidth: 80 } },
   });

@@ -263,7 +263,7 @@ function PortalSyncScreen({ error }: { error: string }) {
   return (
     <main className="portal-sync-screen" aria-live="polite">
       <div>
-        <img src="/marca-cartazista.svg" alt="Portal do Cartazista" />
+        <img src="/imagem/LogoApp.png" alt="Portal do Cartazista" />
         {!error && <span className="sync-loader" aria-hidden="true" />}
         <h1>{error ? "Não foi possível sincronizar" : "Atualizando o portal"}</h1>
         <p>{error || "Buscando suas informações e ferramentas."}</p>
@@ -330,7 +330,7 @@ function LoginScreen() {
   return (
     <main className="login-screen">
       <div className="login-visual">
-        <img src="/marca-cartazista.svg" alt="Portal do Cartazista" />
+        <img src="/imagem/LogoApp.png" alt="Portal do Cartazista" />
         <div>
           <h1>Portal do Cartazista</h1>
           <span className="login-eyebrow">PRODUÇÃO VISUAL · VAREJO</span>
@@ -505,7 +505,7 @@ function PortalShell({
             }}
             type="button"
           >
-            <img src="/marca-cartazista.svg" alt="" />
+            <img src="/imagem/LogoApp.png" alt="" />
             <div>
               <strong>Portal do Cartazista</strong>
               <span>{fieldLabel(user.permission)}</span>
@@ -557,7 +557,7 @@ function PortalShell({
       <div className="main-area" inert={mobileMenuOpen}>
         <header className="topbar">
           <div className="topbar-title">
-            <img className="topbar-logo" src="/marca-cartazista.svg" alt="" />
+            <img className="topbar-logo" src="/imagem/LogoApp.png" alt="" />
             <span>Portal do Cartazista</span>
           </div>
           <div className="user-chip">
@@ -1854,7 +1854,7 @@ function ApexPage() {
     <>
       <SectionHeader icon={<ExternalLink size={18} />} title="Apex" subtitle="Atalho do portal dos líderes para o sistema oficial." />
       <section className="external-panel">
-        <img src="/marca-cartazista.svg" alt="" />
+        <img src="/imagem/Logo_Nome.png" alt="" />
         <div>
           <h2>Acessar Apex</h2>
           <p>O botão abre o endereço oficial em uma nova aba do navegador.</p>
