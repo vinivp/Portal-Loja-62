@@ -165,7 +165,7 @@ export function PosterOrderTool({ uid }: { uid: string }) {
         <div className="month-board-header">
           <div>
             <span>Pedido de Cartaz</span>
-            <h2>Itens para o CPD</h2>
+            <h2>Lista de produção</h2>
             <p role="status">{orders.length === 1 ? "1 item na lista" : orders.length + " itens na lista"}</p>
           </div>
           <div className="form-actions">

@@ -1,10 +1,10 @@
-# Portal Loja 62
+# Portal do Cartazista
 
 Aplicação independente em React, TypeScript e Vite, com Cloudflare Workers e D1. Mantém pedidos de cartazes, anotações, cardápios, aniversários, férias, calculadoras de ponto, ferramentas dos líderes e cadastro interno. Nenhuma dependência do Firebase no código em execução.
 
 ## Dados e permissões
 
-A migração inicial cria **um banco D1 separado e vazio**: cardápios, aniversários, férias e cadastros internos começam sem registros. Anotações são individuais por conta. Não há importação, alteração nem exclusão dos dados anteriores do Firebase. O rascunho de pedido de cartazes continua local, separado pelo identificador da conta, e gera PDF para o CPD.
+A migração inicial cria **um banco D1 separado e vazio**: cardápios, aniversários, férias e cadastros internos começam sem registros. Anotações são individuais por conta. Não há importação, alteração nem exclusão dos dados anteriores do Firebase. O rascunho de pedido de cartazes continua local, separado pelo identificador da conta, e gera PDF da lista de produção.
 
 | Recurso | Desenvolvedor e gerência | Líder e colaborador |
 | --- | --- | --- |
@@ -14,13 +14,13 @@ A migração inicial cria **um banco D1 separado e vazio**: cardápios, anivers�
 | Escala e Apex | Disponíveis | Só para o líder |
 | Gerenciar senhas dos perfis | Somente desenvolvedor | Sem acesso |
 
-O gerador de escala continua em desenvolvimento, conforme a versão anterior. O cadastro de colaboradores não cria contas. Os quatro perfis institucionais mantêm os e-mails e papéis anteriores. A validação é feita no servidor; as senhas geradas são chaves aleatórias fortes, com hash e salt no D1, sem senha em código ou banco. A sessão usa cookie HttpOnly/Secure/SameSite Strict, expira após 12 horas e pode ser revogada. O perfil Desenvolvedor pode criar, renovar e desativar o acesso dos outros perfis no painel Admin Usuários. Uma nova chave aparece apenas no momento da criação; salve em um gerenciador de senhas. O perfil principal é provisionado separadamente. Não publique credenciais nem exportações do banco.
+O gerador de escala continua em desenvolvimento, conforme a versão anterior. O cadastro de colaboradores não cria contas. Os quatro perfis institucionais mantêm os e-mails e papéis anteriores para que as credenciais existentes continuem funcionando. Os nomes de exibição e a marca são independentes de loja. A validação é feita no servidor; as senhas geradas são chaves aleatórias fortes, com hash e salt no D1, sem senha em código ou banco. A sessão usa cookie HttpOnly/Secure/SameSite Strict, expira após 12 horas e pode ser revogada. O perfil Desenvolvedor pode criar, renovar e desativar o acesso dos outros perfis no painel Admin Usuários. Uma nova chave aparece apenas no momento da criação; salve em um gerenciador de senhas. O perfil principal é provisionado separadamente. Não publique credenciais nem exportações do banco.
 
 ## Desenvolvimento e publicação
 
 Node.js 24:
 1. `npm ci`
-2. `npm run build` (testes, lint, TypeScript, produção e otimização da logo).
+2. `npm run build` (testes, lint, TypeScript, produção ).
 3. `npm run db:local` cria a estrutura no D1 local. Gere uma credencial de desenvolvimento independente com `node scripts/provision-owner.mjs /tmp/portal-local-privado` e aplique com `npx wrangler d1 execute portal-loja62 --local --file /tmp/portal-local-privado/owner.sql`. O arquivo owner-access.json contém a senha de teste; mantenha-o privado.
 4. `npx wrangler dev --local` serve o site e a API. Não use `vite dev` isoladamente para testar login.
 5. Para produção, crie um banco D1 exclusivo, substitua o UUID no wrangler.jsonc, confira a conta e execute `npm run db:remote`. Provisione o acesso principal com um diretório privado novo e aplique o SQL com `--remote` somente no banco novo. Nunca execute o SQL de provisionamento em banco já usado. Aplique `npm run deploy` após testar.

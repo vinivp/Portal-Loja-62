@@ -263,10 +263,10 @@ function PortalSyncScreen({ error }: { error: string }) {
   return (
     <main className="portal-sync-screen" aria-live="polite">
       <div>
-        <img src="/imagem/LogoApp.png" alt="Portal Loja 62" />
+        <img src="/marca-cartazista.svg" alt="Portal do Cartazista" />
         {!error && <span className="sync-loader" aria-hidden="true" />}
         <h1>{error ? "Não foi possível sincronizar" : "Atualizando o portal"}</h1>
-        <p>{error || "Buscando as informações mais recentes da Loja 62."}</p>
+        <p>{error || "Buscando suas informações e ferramentas."}</p>
         {error && (
           <button className="primary-button" type="button" onClick={() => window.location.reload()}>
             <RotateCcw size={17} /> Tentar novamente
@@ -279,7 +279,7 @@ function PortalSyncScreen({ error }: { error: string }) {
 }
 
 const portalSignatureText =
-  "Este portal não é de forma alguma afiliado à empresa Savegnago Supermercados LTDA. Projeto criado por Vinicius, Cartazista da Loja 62.";
+  "Projeto independente criado por Vinicius Viana para profissionais de cartazeamento. Sem vínculo oficial com redes de varejo.";
 
 function PortalSignature({ className = "" }: { className?: string }) {
   return <p className={["portal-signature", className].filter(Boolean).join(" ")}>{portalSignatureText}</p>;
@@ -330,10 +330,11 @@ function LoginScreen() {
   return (
     <main className="login-screen">
       <div className="login-visual">
-        <img src="/imagem/LogoApp.png" alt="Portal Loja 62" />
+        <img src="/marca-cartazista.svg" alt="Portal do Cartazista" />
         <div>
-          <h1>Portal Loja 62</h1>
-          <p>Cartazes, cardápio, férias e aniversários da equipe.</p>
+          <h1>Portal do Cartazista</h1>
+          <span className="login-eyebrow">PRODUÇÃO VISUAL · VAREJO</span>
+          <p>Organize pedidos, prepare materiais e tenha suas ferramentas de cartazeamento em um só lugar.</p>
         </div>
       </div>
       <form className="login-panel" onSubmit={submit}>
@@ -424,24 +425,24 @@ function PortalShell({
 
   const generalItems: SidebarItem[] = [
     { type: "page", key: "dashboard", label: "Início", icon: <LayoutDashboard size={18} /> },
-    { type: "page", key: "cartazista", label: "Portal do Cartazista", icon: <Palette size={18} /> },
-    ...generalSidebarExternalToolIds.flatMap((toolId) => {
-      const tool = cartazistaExternalTools.find((item) => item.id === toolId);
-      return tool
-        ? [{
-        type: "external" as const,
-        key: `external-${tool.id}`,
-        label: tool.title,
-        href: tool.href,
-        icon: tool.renderIcon(18),
-      }]
-        : [];
-    }),
+    { type: "page", key: "cartazista", label: "Cartazes e ferramentas", icon: <Palette size={18} /> },
+    { type: "page", key: "calculators", label: "Calculadora de ponto", icon: <Calculator size={18} /> },
+  ];
+  const teamItems: SidebarItem[] = [
     { type: "page", key: "vacations", label: "Férias Mensais", icon: <CalendarRange size={18} /> },
     { type: "page", key: "birthdays", label: "Aniversariantes", icon: <Cake size={18} /> },
     { type: "page", key: "menu", label: "Cardápio", icon: <Utensils size={18} /> },
-    { type: "page", key: "calculators", label: "Calculadoras", icon: <Calculator size={18} /> },
   ];
+  const systemLinks: SidebarItem[] = generalSidebarExternalToolIds.flatMap((toolId) => {
+    const tool = cartazistaExternalTools.find((item) => item.id === toolId);
+    return tool ? [{
+      type: "external" as const,
+      key: `external-${tool.id}`,
+      label: tool.title,
+      href: tool.href,
+      icon: tool.renderIcon(18),
+    }] : [];
+  });
   const leaderItems: SidebarItem[] = [
     { type: "page", key: "apex", label: "Apex", icon: <ExternalLink size={18} /> },
     { type: "page", key: "scale", label: "Escala 5x2", icon: <ClipboardList size={18} /> },
@@ -504,9 +505,9 @@ function PortalShell({
             }}
             type="button"
           >
-            <img src="/imagem/LogoApp.png" alt="" />
+            <img src="/marca-cartazista.svg" alt="" />
             <div>
-              <strong>Portal Loja 62</strong>
+              <strong>Portal do Cartazista</strong>
               <span>{fieldLabel(user.permission)}</span>
             </div>
           </button>
@@ -523,8 +524,12 @@ function PortalShell({
         </div>
 
         <nav>
-          <span className="nav-title">Geral</span>
+          <span className="nav-title">Área de trabalho</span>
           {generalItems.map(renderNavItem)}
+          <span className="nav-title">Recursos de apoio</span>
+          {teamItems.map(renderNavItem)}
+          <span className="nav-title">Sistemas externos</span>
+          {systemLinks.map(renderNavItem)}
 
           {hasLeaderAccess(user) && (
             <>
@@ -552,8 +557,8 @@ function PortalShell({
       <div className="main-area" inert={mobileMenuOpen}>
         <header className="topbar">
           <div className="topbar-title">
-            <img className="topbar-logo" src="/imagem/LogoApp.png" alt="" />
-            <span>Loja 62</span>
+            <img className="topbar-logo" src="/marca-cartazista.svg" alt="" />
+            <span>Portal do Cartazista</span>
           </div>
           <div className="user-chip">
             <span>
@@ -591,6 +596,8 @@ function PortalShell({
 function Dashboard({
   user,
   openOrders,
+  openNotes,
+  openTools,
   vacations,
   birthdays,
   menus,
@@ -598,6 +605,8 @@ function Dashboard({
 }: {
   user: PortalUser;
   openOrders: () => void;
+  openNotes: () => void;
+  openTools: () => void;
   vacations: MonthlyBoard<VacationEntry>[];
   birthdays: MonthlyBoard<BirthdayEntry>[];
   menus: MenuMonth[];
@@ -645,12 +654,6 @@ function Dashboard({
       title: "Cardápio",
       text: "Acompanhe o cardápio diário e meses importados.",
     },
-    {
-      page: "calculators",
-      icon: <Calculator />,
-      title: "Calculadora de ponto",
-      text: "Calcule o intervalo, a saída e o próximo turno.",
-    },
   ];
 
   return (
@@ -658,18 +661,30 @@ function Dashboard({
       <SectionHeader
         icon={<Home size={18} />}
         title={`Olá, ${user.name.split(" ")[0]}`}
-        subtitle={`${today.day} de ${months[today.month].toLowerCase()} de ${today.year} · Loja 62`}
+        subtitle={`${today.day} de ${months[today.month].toLowerCase()} de ${today.year} · Seu espaço de trabalho`}
       />
       <section className="order-shortcut" aria-labelledby="pedido-titulo">
         <div className="order-shortcut-icon"><ClipboardList size={28} aria-hidden="true" /></div>
         <div>
           <h2 id="pedido-titulo">Pedido de cartaz</h2>
-          <p>Monte a lista para o CPD ou continue o rascunho deste navegador.</p>
+          <p>Organize redutores, tamanhos e preços em uma lista pronta para produção.</p>
         </div>
         <button type="button" onClick={openOrders}>
           Abrir pedido <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
+      <section className="workbench-grid" aria-label="Ferramentas do cartazista">
+        <button className="shortcut-card" type="button" onClick={openTools}>
+          <span><Palette /></span><strong>Ferramentas de produção</strong><p>Atalhos para os sistemas de cartazes e design.</p>
+        </button>
+        <button className="shortcut-card" type="button" onClick={openNotes}>
+          <span><NotebookPen /></span><strong>Anotações</strong><p>Registre lembretes, demandas e ideias de trabalho.</p>
+        </button>
+        <button className="shortcut-card" type="button" onClick={() => setActivePage("calculators")}>
+          <span><Calculator /></span><strong>Calculadora de ponto</strong><p>Calcule horários, intervalos e saída do turno.</p>
+        </button>
+      </section>
+      <h2 className="support-heading">Recursos de apoio</h2>
       <div className="stats-grid">
         <StatCard icon={<CalendarRange size={22} />} label={activeVacationCount === 1 ? "pessoa de férias pelo calendário" : "pessoas de férias pelo calendário"} value={`${activeVacationCount}`} />
         <StatCard icon={<Cake size={22} />} label={monthBirthdayCount === 1 ? "aniversário neste mês" : "aniversários neste mês"} value={`${monthBirthdayCount}`} tone="yellow" />
@@ -1705,7 +1720,7 @@ function CartazistaPage({
       <SectionHeader
         icon={<Palette size={18} />}
         title="Portal do Cartazista"
-        subtitle="Ferramentas de cartazeamento integradas ao Portal Loja 62."
+        subtitle="Crie pedidos, organize suas tarefas e acesse as ferramentas do dia a dia."
       />
       <div className="segmented cartazista-tabs">
         <button aria-pressed={tab === "tools"} className={tab === "tools" ? "active" : ""} type="button" onClick={() => setTab("tools")}>Ferramentas</button>
@@ -1839,9 +1854,9 @@ function ApexPage() {
     <>
       <SectionHeader icon={<ExternalLink size={18} />} title="Apex" subtitle="Atalho do portal dos líderes para o sistema oficial." />
       <section className="external-panel">
-        <img src="/imagem/Logo_Nome.png" alt="" />
+        <img src="/marca-cartazista.svg" alt="" />
         <div>
-          <h2>Acessar Apex Savegnago</h2>
+          <h2>Acessar Apex</h2>
           <p>O botão abre o endereço oficial em uma nova aba do navegador.</p>
         </div>
         <a className="primary-button" href="https://apex.savegnago.com.br/apex/f?p=107:login::::::" target="_blank" rel="noreferrer">
@@ -1866,7 +1881,7 @@ function ScaleGeneratorPage() {
         </div>
         <h2>Gerador temporariamente indisponível</h2>
         <p className="muted">
-          O gerador de escala 5x2 está sendo revisado para funcionar com as regras reais da loja antes de ser liberado para uso.
+          O gerador de escala 5x2 está sendo revisado para funcionar com as regras reais da escala de trabalho antes de ser liberado para uso.
         </p>
       </section>
     </>
@@ -2141,7 +2156,7 @@ function SignedInPortal({ user, uid }: { user: PortalUser; uid: string }) {
   };
   const dashboard = (
     <Dashboard user={user} vacations={vacations} birthdays={birthdays} menus={menus}
-      setActivePage={guardedSetPage} openOrders={() => openTab("orders")} />
+      setActivePage={guardedSetPage} openOrders={() => openTab("orders")} openNotes={() => openTab("notes")} openTools={() => openTab("tools")} />
   );
   const pages: Record<PageKey, ReactNode> = {
     dashboard,
@@ -2196,7 +2211,7 @@ function App() {
   if (session === undefined) return <PortalSyncScreen error={authError} />;
   if (!session) return <LoginScreen />;
   const user = profileFor(session.email);
-  if (!user) return <PortalSyncScreen error="Esta conta não tem acesso ao Portal Loja 62." />;
+  if (!user) return <PortalSyncScreen error="Esta conta não tem acesso ao Portal do Cartazista." />;
   return <SignedInPortal key={session.uid} uid={session.uid} user={user} />;
 }
 

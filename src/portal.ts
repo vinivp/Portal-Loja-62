@@ -69,7 +69,7 @@ export type PortalData = {
 export const profiles: PortalUser[] = [
   {
     id: "u-desenvolvedor",
-    name: "Desenvolvedor Loja 62",
+    name: "Desenvolvedor",
     email: "desenvolvedor@loja62.com",
     roleName: "Desenvolvedor",
     permission: "Admin",
@@ -79,7 +79,7 @@ export const profiles: PortalUser[] = [
   },
   {
     id: "u-gerente",
-    name: "Gerência Loja 62",
+    name: "Gerência",
     email: "gerente@loja62.com",
     roleName: "Gerência",
     permission: "Admin",
@@ -99,7 +99,7 @@ export const profiles: PortalUser[] = [
   },
   {
     id: "u-colaborador",
-    name: "Colaborador Loja 62",
+    name: "Colaborador",
     email: "colaborador@loja62.com",
     roleName: "Colaborador",
     permission: "Usuário",

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build": "npm test && npm run lint && tsc -b && tsc -p tsconfig.worker.json && vite build && node scripts/optimize-logo.mjs",
+    "build": "npm test && npm run lint && tsc -b && tsc -p tsconfig.worker.json && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "dev:cloudflare": "vite build && wrangler dev",

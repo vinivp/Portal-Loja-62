@@ -3,8 +3,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(340px, 430px);
   background:
-    linear-gradient(90deg, rgba(9, 31, 58, 0.88), rgba(9, 31, 58, 0.5)),
-    url("/imagem/frente01loja62.png") center / cover;
+    radial-gradient(ellipse at 12% 16%, #21605f 0%, transparent 50%),
+    radial-gradient(ellipse at 90% 86%, #21434d 0%, transparent 45%),
+    #0f2331;
   color: #ffffff;
 }
 
@@ -190,7 +191,7 @@
 }
 
 .sidebar {
-  background: #09213d;
+  background: #0f2331;
   color: #ffffff;
   padding: 20px 16px;
   display: flex;
@@ -241,7 +242,7 @@
 }
 
 .mobile-menu-button {
-  color: #09213d;
+  color: #0f2331;
   background: #edf4fb;
   border-color: #d4deea;
 }
@@ -262,7 +263,7 @@
   object-fit: contain;
   background: #ffffff;
   border-radius: 8px;
-  padding: 5px;
+  padding: 0;
 }
 
 .brand strong,
@@ -312,7 +313,7 @@
 .nav-button:hover,
 .nav-button.active {
   background: #ffffff;
-  color: #09213d;
+  color: #0f2331;
   border-color: #d9e2ee;
 }
 
@@ -379,7 +380,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 28px;
-  background: #09213d;
+  background: #0f2331;
   border-bottom: 1px solid #163a60;
   position: sticky;
   top: 0;
@@ -407,9 +408,9 @@
   height: 36px;
   flex: 0 0 36px;
   object-fit: contain;
-  padding: 4px;
+  padding: 0;
   border-radius: 8px;
-  background: #ffffff;
+  background: transparent;
 }
 
 .user-chip {
@@ -468,7 +469,7 @@
 }
 
 .topbar .user-chip button:hover {
-  color: #09213d;
+  color: #0f2331;
   background: #ffffff;
   border-color: #ffffff;
 }
@@ -507,7 +508,7 @@
 .section-kicker {
   width: fit-content;
   gap: 8px;
-  color: #b3202b;
+  color: #0e7068;
   font-weight: 900;
   font-size: 13px;
   text-transform: uppercase;
@@ -560,7 +561,7 @@
   place-items: center;
   border-radius: 8px;
   background: #edf4fb;
-  color: #09213d;
+  color: #0f2331;
 }
 
 .stat-card strong,
@@ -606,14 +607,14 @@
 
 .shortcut-card:hover {
   transform: translateY(-2px);
-  border-color: #b3202b;
+  border-color: #0e7068;
 }
 
 .shortcut-card > span {
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: #09213d;
+  background: #0f2331;
   color: #ffffff;
   display: grid;
   place-items: center;
@@ -739,12 +740,12 @@ textarea:focus {
 }
 
 .primary-button {
-  background: #b3202b;
+  background: #0e7068;
   color: #ffffff;
 }
 
 .primary-button:hover {
-  background: #901923;
+  background: #095950;
 }
 
 .primary-button:disabled {
@@ -811,7 +812,7 @@ textarea:focus {
 
 .month-board-header span {
   display: block;
-  color: #b3202b;
+  color: #0e7068;
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
@@ -1013,10 +1014,10 @@ td small {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px dashed #b3202b;
+  border: 1px dashed #0e7068;
   border-radius: 8px;
-  color: #b3202b;
-  background: #fff8f9;
+  color: #0e7068;
+  background: #eefbf8;
   cursor: pointer;
 }
 
@@ -1065,7 +1066,7 @@ pre {
 }
 
 .segmented button.active {
-  background: #09213d;
+  background: #0f2331;
   color: #ffffff;
 }
 
@@ -1159,12 +1160,12 @@ pre {
 }
 
 .cartazista-tool:hover {
-  border-color: #b3202b;
+  border-color: #0e7068;
   transform: translateY(-2px);
 }
 
 .cartazista-tool > svg {
-  color: #b3202b;
+  color: #0e7068;
 }
 
 .cartazista-tool strong {
@@ -1229,7 +1230,7 @@ pre {
 }
 
 .source-reference:hover {
-  color: #b3202b;
+  color: #0e7068;
 }
 
 @media (max-width: 1180px) {
@@ -1445,9 +1446,9 @@ pre {
 }
 
 .quick-users button[aria-pressed="true"] {
-  background: #09213d;
+  background: #0f2331;
   color: white;
-  border-color: #09213d;
+  border-color: #0f2331;
 }
 
 button:disabled {
@@ -1469,7 +1470,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 }
 
 .pdf-review details + details { border-top: 1px solid #e3e7ee; }
-.pdf-review summary { cursor: pointer; padding: 10px 12px; color: #09213d; font-weight: 600; }
+.pdf-review summary { cursor: pointer; padding: 10px 12px; color: #0f2331; font-weight: 600; }
 .pdf-review p { padding: 0 12px 12px; overflow-wrap: anywhere; }
 .form-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .save-alert { position: sticky; top: 12px; z-index: 2; }
@@ -1488,7 +1489,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   align-items: center;
   gap: 18px;
   padding: 22px 24px;
-  background: #0d3154;
+  background: #174a50;
   border-radius: 10px;
   color: #fff;
 }
@@ -1515,7 +1516,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   padding: 10px 16px;
   border: none;
   border-radius: 8px;
-  color: #09213d;
+  color: #0f2331;
   background: #fff;
   font-size: 15px;
   font-weight: 750;
@@ -1590,3 +1591,18 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
   td .icon-actions { justify-content: flex-start; }
   td .icon-actions button { width: 42px; height: 42px; }
 }
+
+/* Independent, print-focused workspace identity. */
+.login-visual { position: relative; isolation: isolate; }
+.login-visual::before { content:""; position:absolute; inset:0; z-index:-1; opacity:.18; pointer-events:none; background-image:linear-gradient(#88d6cb22 1px,transparent 1px),linear-gradient(90deg,#88d6cb22 1px,transparent 1px); background-size:36px 36px; mask-image:radial-gradient(ellipse at center,#000,transparent 78%); }
+.login-visual h1 { font-size: clamp(32px,4.4vw,66px); line-height:1.08; letter-spacing:-.04em; }
+.login-eyebrow { display:block; color:#9ae8da; font-size:11px; font-weight:800; letter-spacing:.15em; margin:10px 0 12px; }
+.login-visual img { flex-shrink:0; }
+.brand img { background:transparent; }
+.brand strong { font-size:14px; }
+.workbench-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.support-heading { font-size:18px; margin:12px 0 0; color:#425660; }
+.dashboard-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:1180px) { .workbench-grid,.dashboard-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:760px) { .workbench-grid,.dashboard-grid { grid-template-columns:1fr; } .topbar-title { white-space:normal; overflow-wrap:anywhere; font-size:14px; } }
+@media(max-width:390px) { .topbar-title { font-size:12px; } .topbar-logo { width:30px; height:30px; flex-basis:30px; } }
